@@ -19,6 +19,7 @@ const TRANSLATIONS = {
   "Trades":       { en:"Trades",       es:"Trades"       },
   "More Stats":   { en:"More Stats",   es:"More Stats"   },
   "Reportes":     { en:"Reports",      es:"Reportes"     },
+  "Trade registrado correctamente": { en:"Trade saved successfully", es:"Trade registrado correctamente" },
   // Dashboard labels
   "Win Rate":        { en:"Win Rate",        es:"Win Rate"      },
   "Profit Factor":   { en:"Profit Factor",   es:"Factor Profit" },
@@ -3081,6 +3082,14 @@ export default function App() {
   // necesidad de asumir window.parent.
   const [bridgeContext, setBridgeContext] = useState(null); // { context, sourceWindow, sourceOrigin } | null
   const [opError,    setOpError]   = useState(null);  // errores de CRUD
+  // Confirmación temporal tras guardar un trade nuevo con éxito — el
+  // usuario se queda dentro de Doers después de Registrar (xPlannation ya
+  // no cierra el Dashboard automáticamente), así que necesita una señal
+  // clara de que el guardado sí ocurrió. Se limpia sola tras unos segundos;
+  // tradeSavedTimerRef evita que guardar un segundo trade mientras el
+  // aviso anterior sigue visible deje dos temporizadores compitiendo.
+  const [tradeSavedNotice, setTradeSavedNotice] = useState(false);
+  const tradeSavedTimerRef = useRef(null);
   const [mobNavOpen, setMobNavOpen] = useState(false);
   const [tradesNavDate, setTradesNavDate] = useState(() => { const n=new Date(); return {y:n.getFullYear(),m:n.getMonth()}; });
   const [trendHovered,  setTrendHovered]  = useState(null);
@@ -3259,12 +3268,15 @@ export default function App() {
   async function addTrade(t) {
     setOpError(null);
     const { data, error: err } = await addTradeAsync(t);
-    if (err) { setOpError(err); return; } // INSERT falló: NO se envía trade:saved, formulario sigue abierto — comportamiento actual intacto
+    if (err) { setOpError(err); return; } // INSERT falló: NO se envía trade:saved, formulario sigue abierto — comportamiento actual intacto, y sin confirmación de éxito
     setAddOpen(false);
     if (bridgeContext) {
       sendTradeSaved(data);
       setBridgeContext(null);
     }
+    clearTimeout(tradeSavedTimerRef.current);
+    setTradeSavedNotice(true);
+    tradeSavedTimerRef.current = setTimeout(() => setTradeSavedNotice(false), 3000);
   }
 
   async function updateTrade(t) {
@@ -3519,6 +3531,12 @@ export default function App() {
                 <button onClick={()=>{setAddOpen(p=>!p);setEditTrade(null);}} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:8, padding:"9px 18px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:700, fontSize:12 }}>{addOpen?T("× Cancelar"):T("+ Nuevo Trade")}</button>
               </div>
             </div>
+            {tradeSavedNotice && (
+              <div style={{ background:G.accentDim, border:`1px solid ${G.accent}55`, borderRadius:8, padding:"10px 14px", marginBottom:12, fontSize:11, color:G.accent, fontFamily:G.fontMono, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+                ✓ {T("Trade registrado correctamente")}
+                <button onClick={() => { clearTimeout(tradeSavedTimerRef.current); setTradeSavedNotice(false); }} style={{ background:"none", border:"none", color:G.accent, cursor:"pointer", fontSize:16, lineHeight:1 }}>×</button>
+              </div>
+            )}
             {opError && (
               <div style={{ background:"rgba(240,64,96,0.10)", border:"1px solid rgba(240,64,96,0.3)", borderRadius:8, padding:"10px 14px", marginBottom:12, fontSize:11, color:G.red, fontFamily:G.fontMono, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
                 ⚠ {opError}
