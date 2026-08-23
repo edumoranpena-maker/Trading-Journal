@@ -1569,7 +1569,13 @@ function TradeForm({ initial, onSave, onCancel }) {
   const { T } = useContext(SettingsCtx);
   const todayISO = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
   const empty = { date: todayISO, hora:"09:30", pair:"", sesion:"New York", capital:"", rr:"", setup:"IOF", ejecutado:true, validez:3, confluencias:[], estado_mental:"", link:"" };
-  const [f, setF] = useState(initial || empty);
+  // Merge, not replace: `initial` can now be a PARTIAL object (e.g. just
+  // { link: postUrl } when opened via Registrar from a Post — see
+  // App.jsx's TradeForm render site) as well as the full trade object the
+  // existing edit flow has always passed. A plain `initial || empty` would
+  // have silently dropped every other field (date, pair, ejecutado...) the
+  // moment a partial object was passed instead of replaced-or-nothing.
+  const [f, setF] = useState(() => ({ ...empty, ...initial }));
   const inp = { background:G.bg, border:`1px solid ${G.border}`, borderRadius:6, padding:"8px 11px", color:G.textPrimary, fontSize:11, fontFamily:G.fontMono, width:"100%", outline:"none" };
   const lbl = { fontSize:9, color:G.textSec, textTransform:"uppercase", letterSpacing:"0.12em", display:"block", marginBottom:4, fontFamily:G.fontDisplay };
   const set = k => e => setF(p => ({ ...p, [k]: e.target.value }));
@@ -3166,6 +3172,11 @@ export default function App() {
       // 4) Forma mínima del contexto — source/postId siempre; subtemaId
       //    solo si source === "subtema". Si no calza, se ignora el mensaje
       //    completo en vez de abrir el formulario sin contexto confiable.
+      //    `postUrl` (opcional) viaja dentro de este mismo `context` sin
+      //    necesidad de validación aparte — solo se usa, si es un string,
+      //    para precargar el campo Link (ver el render de <TradeForm> más
+      //    abajo); su ausencia o un tipo inesperado simplemente deja el
+      //    campo vacío, nunca bloquea la apertura del formulario.
       const context = msg.context;
       const validPost    = context && context.source === "post"    && typeof context.postId === "string" && context.postId;
       const validSubtema  = context && context.source === "subtema" && typeof context.postId === "string" && context.postId && typeof context.subtemaId === "string" && context.subtemaId;
@@ -3576,7 +3587,11 @@ export default function App() {
                 <button onClick={() => setOpError(null)} style={{ background:"none", border:"none", color:G.red, cursor:"pointer", fontSize:16, lineHeight:1 }}>×</button>
               </div>
             )}
-            {addOpen&&!editTrade&&<TradeForm onSave={addTrade} onCancel={()=>{setAddOpen(false);setBridgeContext(null);}}/>}
+            {addOpen&&!editTrade&&<TradeForm
+              onSave={addTrade}
+              onCancel={()=>{setAddOpen(false);setBridgeContext(null);}}
+              initial={typeof bridgeContext?.context?.postUrl === "string" ? { link: bridgeContext.context.postUrl } : undefined}
+            />}
             {editTrade&&<TradeForm initial={editTrade} onSave={updateTrade} onCancel={()=>setEditTrade(null)}/>}
             <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:10, padding:18 }}>
               <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:12 }}>
