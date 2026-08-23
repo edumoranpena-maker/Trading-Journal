@@ -192,6 +192,11 @@ function makeStyle(G) { return `
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
   @keyframes dropDown{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
   @keyframes settingsIn{from{opacity:0;transform:translateY(-10px) scale(0.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+  @keyframes toastIn{from{opacity:0;transform:translate(-50%,14px)}to{opacity:1;transform:translate(-50%,0)}}
+  @keyframes toastDrain{from{width:100%}to{width:0%}}
+  .trade-toast{animation:toastIn 0.28s cubic-bezier(0.16,1,0.3,1) forwards}
+  .trade-toast.closing{opacity:0;transform:translate(-50%,10px);transition:opacity 0.32s ease,transform 0.32s ease}
+  .trade-toast-bar{animation:toastDrain linear forwards}
   .fade-up{animation:fadeUp 0.3s ease forwards}
   .blink{animation:blink 2.5s ease infinite}
   .rh:hover{background:${G.surfaceHov}!important}
@@ -3082,14 +3087,24 @@ export default function App() {
   // necesidad de asumir window.parent.
   const [bridgeContext, setBridgeContext] = useState(null); // { context, sourceWindow, sourceOrigin } | null
   const [opError,    setOpError]   = useState(null);  // errores de CRUD
-  // Confirmación temporal tras guardar un trade nuevo con éxito — el
-  // usuario se queda dentro de Doers después de Registrar (xPlannation ya
-  // no cierra el Dashboard automáticamente), así que necesita una señal
-  // clara de que el guardado sí ocurrió. Se limpia sola tras unos segundos;
-  // tradeSavedTimerRef evita que guardar un segundo trade mientras el
-  // aviso anterior sigue visible deje dos temporizadores compitiendo.
-  const [tradeSavedNotice, setTradeSavedNotice] = useState(false);
-  const tradeSavedTimerRef = useRef(null);
+  // Toast temporal tras guardar un trade nuevo con éxito — el usuario se
+  // queda dentro de Doers después de Registrar (xPlannation ya no cierra el
+  // Dashboard automáticamente), así que necesita una señal visual clara,
+  // no permanente, de que el guardado sí ocurrió.
+  //
+  // "visible" → "closing" → "hidden" en vez de un simple booleano: la barra
+  // de progreso se consume durante "visible" (duración = TOAST_VISIBLE_MS,
+  // vía la animación CSS toastDrain), luego pasamos a "closing" para el
+  // fade-out (TOAST_FADE_MS, vía la clase .closing) antes de desmontar del
+  // todo. toastKey fuerza un remount del toast completo en cada guardado —
+  // si el usuario registra un segundo trade mientras el toast anterior
+  // sigue visible, la barra de progreso reinicia limpiamente desde 100%
+  // en vez de intentar reiniciar una animación CSS ya en curso sobre el
+  // mismo nodo del DOM.
+  const [toastPhase, setToastPhase] = useState("hidden"); // "hidden" | "visible" | "closing"
+  const [toastKey,   setToastKey]   = useState(0);
+  const toastTimersRef = useRef([]);
+  useEffect(() => () => toastTimersRef.current.forEach(clearTimeout), []); // limpieza si App llegara a desmontarse
   const [mobNavOpen, setMobNavOpen] = useState(false);
   const [tradesNavDate, setTradesNavDate] = useState(() => { const n=new Date(); return {y:n.getFullYear(),m:n.getMonth()}; });
   const [trendHovered,  setTrendHovered]  = useState(null);
@@ -3265,18 +3280,25 @@ export default function App() {
   }
 
   // ── CRUD wrappers (compatibles con modo demo y Supabase) ──────────────────
+  const TOAST_VISIBLE_MS = 3200; // duración de la barra de progreso
+  const TOAST_FADE_MS    = 320;  // duración del fade-out tras consumirse
+
   async function addTrade(t) {
     setOpError(null);
     const { data, error: err } = await addTradeAsync(t);
-    if (err) { setOpError(err); return; } // INSERT falló: NO se envía trade:saved, formulario sigue abierto — comportamiento actual intacto, y sin confirmación de éxito
+    if (err) { setOpError(err); return; } // INSERT falló: NO se envía trade:saved, formulario sigue abierto — comportamiento actual intacto, y sin toast de éxito
     setAddOpen(false);
     if (bridgeContext) {
       sendTradeSaved(data);
       setBridgeContext(null);
     }
-    clearTimeout(tradeSavedTimerRef.current);
-    setTradeSavedNotice(true);
-    tradeSavedTimerRef.current = setTimeout(() => setTradeSavedNotice(false), 3000);
+    toastTimersRef.current.forEach(clearTimeout);
+    setToastKey(k => k + 1);
+    setToastPhase("visible");
+    toastTimersRef.current = [
+      setTimeout(() => setToastPhase("closing"), TOAST_VISIBLE_MS),
+      setTimeout(() => setToastPhase("hidden"), TOAST_VISIBLE_MS + TOAST_FADE_MS),
+    ];
   }
 
   async function updateTrade(t) {
@@ -3331,6 +3353,23 @@ export default function App() {
     <SettingsCtx.Provider value={{ theme, lang, setTheme, setLang, T }}>
     <div style={{ minHeight:"100vh", background:G.bg, transition:"background 0.3s" }}>
       <style>{STYLE}</style>
+
+      {/* Toast de confirmación — posición fija, no bloquea la interacción
+          (no hay overlay/backdrop), se autodestruye sola. Vive fuera de
+          cualquier tab/pantalla para que sea visible sin importar dónde
+          esté el usuario dentro de Doers en el momento del guardado. */}
+      {toastPhase !== "hidden" && (
+        <div key={toastKey} className={`trade-toast${toastPhase === "closing" ? " closing" : ""}`}
+          style={{ position:"fixed", left:"50%", bottom:24, zIndex:9999, minWidth:280, maxWidth:"90vw", background:G.surfaceAlt, border:`1px solid ${G.accent}55`, borderRadius:10, boxShadow:"0 12px 36px rgba(0,0,0,0.45)", overflow:"hidden", pointerEvents:"none" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:9, padding:"12px 16px 10px" }}>
+            <span style={{ color:G.accent, fontSize:15, lineHeight:1 }}>✓</span>
+            <span style={{ color:G.textPrimary, fontFamily:G.fontDisplay, fontWeight:700, fontSize:13 }}>{T("Trade registrado correctamente")}</span>
+          </div>
+          <div style={{ height:3, background:G.border }}>
+            <div className="trade-toast-bar" style={{ height:"100%", background:G.accent, animationDuration:`${TOAST_VISIBLE_MS}ms` }} />
+          </div>
+        </div>
+      )}
 
       {/* ── HEADER ── */}
       <header style={{ borderBottom:`1px solid ${G.border}`, padding:"0 22px", display:"flex", alignItems:"center", justifyContent:"space-between", height:50, position:"sticky", top:0, background:G.bg, zIndex:50, transition:"background 0.3s,border-color 0.3s" }}>
@@ -3531,12 +3570,6 @@ export default function App() {
                 <button onClick={()=>{setAddOpen(p=>!p);setEditTrade(null);}} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:8, padding:"9px 18px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:700, fontSize:12 }}>{addOpen?T("× Cancelar"):T("+ Nuevo Trade")}</button>
               </div>
             </div>
-            {tradeSavedNotice && (
-              <div style={{ background:G.accentDim, border:`1px solid ${G.accent}55`, borderRadius:8, padding:"10px 14px", marginBottom:12, fontSize:11, color:G.accent, fontFamily:G.fontMono, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-                ✓ {T("Trade registrado correctamente")}
-                <button onClick={() => { clearTimeout(tradeSavedTimerRef.current); setTradeSavedNotice(false); }} style={{ background:"none", border:"none", color:G.accent, cursor:"pointer", fontSize:16, lineHeight:1 }}>×</button>
-              </div>
-            )}
             {opError && (
               <div style={{ background:"rgba(240,64,96,0.10)", border:"1px solid rgba(240,64,96,0.3)", borderRadius:8, padding:"10px 14px", marginBottom:12, fontSize:11, color:G.red, fontFamily:G.fontMono, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
                 ⚠ {opError}
