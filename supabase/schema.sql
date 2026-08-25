@@ -34,6 +34,10 @@ create table if not exists trades (
   notas          text,
   tags           text[]      default '{}',
 
+  -- Direction (Short/Long) — nullable: trades creados antes de este campo
+  -- no tienen dirección y deben seguir funcionando exactamente igual.
+  direction      text        check (direction in ('short','long')),
+
   -- Metadata
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now()
