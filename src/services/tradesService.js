@@ -29,6 +29,7 @@ function normalize(row) {
     link:          row.link          ?? "",
     notas:         row.notas         ?? "",
     tags:          row.tags          ?? [],
+    direction:     row.direction     ?? null, // "short" | "long" | null — trades antiguos no tienen dirección
     created_at:    row.created_at,
     updated_at:    row.updated_at,
   };
@@ -56,6 +57,7 @@ function toPayload(trade) {
     link:          trade.link          || null,
     notas:         trade.notas         || null,
     tags:          trade.tags          ?? [],
+    direction:     trade.direction === "short" || trade.direction === "long" ? trade.direction : null,
   };
 }
 
