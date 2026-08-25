@@ -20,6 +20,7 @@ const TRANSLATIONS = {
   "More Stats":   { en:"More Stats",   es:"More Stats"   },
   "Reportes":     { en:"Reports",      es:"Reportes"     },
   "Trade registrado correctamente": { en:"Trade saved successfully", es:"Trade registrado correctamente" },
+  "Trade eliminado": { en:"Trade deleted", es:"Trade eliminado" },
   // Dashboard labels
   "Win Rate":        { en:"Win Rate",        es:"Win Rate"      },
   "Profit Factor":   { en:"Profit Factor",   es:"Factor Profit" },
@@ -1164,6 +1165,23 @@ function ExecSequence({ trades, year, month }) {
   );
 }
 
+// Regla de color EXCLUSIVA del calendario (TradingCalendar más abajo) —
+// deliberadamente separada de getResult()/getSysResult(), que se usan en
+// Winrate, Stats, streaks, y los desgloses por mercado/sesión/estado
+// mental. getResult() clasifica BE de forma proporcional al capital
+// (Math.abs(pnl) < capital*0.5); esta regla es un umbral absoluto en
+// dólares, y existe únicamente para decidir el color visual de cada día
+// del calendario — nunca debe usarse ni importarse fuera de
+// TradingCalendar.
+//   pnl < -1$        → "loss"
+//   -1$ <= pnl < 1$  → "be"
+//   pnl >= 1$        → "win"
+function getCalendarDayResult(pnl) {
+  if (pnl < -1) return "loss";
+  if (pnl >= 1) return "win";
+  return "be";
+}
+
 function TradingCalendar({ trades, viewYear: extYear, viewMonth: extMonth, onMonthChange }) {
   const [nowNY, setNowNY] = useState(()=>{const d=new Date(new Date().toLocaleString("en-US",{timeZone:"America/New_York"}));return{y:d.getFullYear(),m:d.getMonth(),d:d.getDate()};});
   useEffect(()=>{const tick=()=>{const d=new Date(new Date().toLocaleString("en-US",{timeZone:"America/New_York"}));setNowNY({y:d.getFullYear(),m:d.getMonth(),d:d.getDate()});};const id=setInterval(tick,60_000);return()=>clearInterval(id);},[]);
@@ -1193,7 +1211,7 @@ function TradingCalendar({ trades, viewYear: extYear, viewMonth: extMonth, onMon
       <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:4, marginBottom:4 }}>{DIAS_SHORT.map(d=><div key={d} style={{ textAlign:"center", fontSize:9, color:G.textSec, padding:"4px 0", letterSpacing:"0.06em" }}>{d}</div>)}</div>
       <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:4 }}>
         {Array.from({length:firstDow}).map((_,i)=><div key={`e${i}`}/>)}
-        {Array.from({length:daysInMonth}).map((_,i)=>{const day=i+1,data=dayMap[day],isToday=viewYear===nowNY.y&&viewMonth===nowNY.m&&day===nowNY.d;let bg=G.surfaceAlt,border=G.border,pnlColor=G.textSec;if(data){if(data.pnl>0){bg="rgba(0,200,150,0.14)";border=`${G.accent}55`;pnlColor=G.accent;}else if(data.pnl<0){bg="rgba(240,64,96,0.14)";border=`${G.red}55`;pnlColor=G.red;}else{bg="rgba(232,237,248,0.06)";border=`${G.white}33`;pnlColor=G.textSec;}}return(<div key={day} style={{background:bg,border:`1px solid ${border}`,borderRadius:7,padding:"8px 6px",minHeight:70,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-start",gap:3,textAlign:"center"}}><span style={{fontSize:11,color:isToday?G.blue:G.textSec,fontWeight:isToday?700:400}}>{day}</span>{data&&<><span style={{fontSize:10,fontWeight:700,color:pnlColor,lineHeight:1}}>{fmtD(data.pnl)}</span><span style={{fontSize:9,color:G.textSec,lineHeight:1}}>{data.count} trade{data.count>1?"s":""}</span></>}</div>);})}
+        {Array.from({length:daysInMonth}).map((_,i)=>{const day=i+1,data=dayMap[day],isToday=viewYear===nowNY.y&&viewMonth===nowNY.m&&day===nowNY.d;let bg=G.surfaceAlt,border=G.border,pnlColor=G.textSec;if(data){const cr=getCalendarDayResult(data.pnl);if(cr==="win"){bg="rgba(0,200,150,0.14)";border=`${G.accent}55`;pnlColor=G.accent;}else if(cr==="loss"){bg="rgba(240,64,96,0.14)";border=`${G.red}55`;pnlColor=G.red;}else{bg="rgba(232,237,248,0.06)";border=`${G.white}33`;pnlColor=G.textSec;}}return(<div key={day} style={{background:bg,border:`1px solid ${border}`,borderRadius:7,padding:"8px 6px",minHeight:70,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-start",gap:3,textAlign:"center"}}><span style={{fontSize:11,color:isToday?G.blue:G.textSec,fontWeight:isToday?700:400}}>{day}</span>{data&&<><span style={{fontSize:10,fontWeight:700,color:pnlColor,lineHeight:1}}>{fmtD(data.pnl)}</span><span style={{fontSize:9,color:G.textSec,lineHeight:1}}>{data.count} trade{data.count>1?"s":""}</span></>}</div>);})}
       </div>
       <div style={{ display:"flex", gap:14, marginTop:12, fontSize:9, color:G.textSec }}><span style={{ color:G.accent }}>▮ Día positivo</span><span style={{ color:G.red }}>▮ Día negativo</span><span style={{ color:G.white }}>▮ Breakeven</span></div>
     </div>
@@ -1568,7 +1586,7 @@ function TradeTable({ trades, onDelete, onEdit, showDelete=true }) {
 function TradeForm({ initial, onSave, onCancel }) {
   const { T } = useContext(SettingsCtx);
   const todayISO = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
-  const empty = { date: todayISO, hora:"09:30", pair:"", sesion:"New York", capital:"", rr:"", setup:"IOF", ejecutado:true, validez:3, confluencias:[], estado_mental:"", link:"" };
+  const empty = { date: todayISO, hora:"09:30", pair:"", sesion:"New York", capital:"", rr:"", setup:"IOF", ejecutado:true, validez:3, confluencias:[], estado_mental:"", link:"", direction:null };
   // Merge, not replace: `initial` can now be a PARTIAL object (e.g. just
   // { link: postUrl } when opened via Registrar from a Post — see
   // App.jsx's TradeForm render site) as well as the full trade object the
@@ -1594,6 +1612,7 @@ function TradeForm({ initial, onSave, onCancel }) {
         <div><label style={lbl}>{T("Validez")} — <span style={{color:G.blue}}>{f.validez}/4</span></label><div style={{display:"flex",gap:5,paddingTop:2}}>{[1,2,3,4].map(n=><button key={n} onClick={()=>setF(p=>({...p,validez:n}))} style={{flex:1,padding:"7px 0",background:n<=f.validez?G.blueDim:G.bg,border:`1px solid ${n<=f.validez?G.blue:G.border}`,borderRadius:5,color:n<=f.validez?G.blue:G.textSec,cursor:"pointer",fontSize:11}}>{n}</button>)}</div></div>
         <div><label style={lbl}>{T("Confluencias")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{["Candle Bias","Daily Cycle"].map(c=>{const sel=f.confluencias.includes(c);return(<button key={c} onClick={()=>toggleConf(c)} style={{flex:1,padding:"7px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:9,fontFamily:G.fontMono,lineHeight:1.3}}>{c}</button>);})}</div></div>
         <div style={{display:"flex",flexDirection:"column",gap:4}}><label style={lbl}>{T("Ejecutado")}</label><div style={{display:"flex",alignItems:"center",gap:8,paddingTop:6}}><input type="checkbox" checked={f.ejecutado} onChange={e=>setF(p=>({...p,ejecutado:e.target.checked}))}/><span style={{fontSize:11,color:f.ejecutado?G.accent:G.textSec}}>{f.ejecutado?T("Sí"):T("No")}</span></div></div>
+        <div><label style={lbl}>{T("Dirección")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{[{v:"short",l:"Short"},{v:"long",l:"Long"}].map(d=>{const sel=f.direction===d.v;return(<button key={d.v} onClick={()=>setF(p=>({...p,direction:p.direction===d.v?null:d.v}))} style={{flex:1,padding:"8px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:11,fontFamily:G.fontDisplay,fontWeight:600}}>{T(d.l)}</button>);})}</div></div>
         <div><label style={lbl}>{T("Mental State")}</label><select value={f.estado_mental} onChange={set("estado_mental")} style={inp}><option value="">{T("— Sin etiquetar —")}</option><optgroup label={T("▲ Positivo")}>{MENTAL_STATES.filter(m=>m.polarity==="positive").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup><optgroup label={T("▼ Negativo")}>{MENTAL_STATES.filter(m=>m.polarity==="negative").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup></select></div>
         <div style={{gridColumn:"span 2"}}><label style={lbl}>{T("Link TradingView")}</label><input value={f.link} onChange={set("link")} placeholder="https://www.tradingview.com/..." style={inp}/></div>
       </div>
@@ -3093,22 +3112,25 @@ export default function App() {
   // necesidad de asumir window.parent.
   const [bridgeContext, setBridgeContext] = useState(null); // { context, sourceWindow, sourceOrigin } | null
   const [opError,    setOpError]   = useState(null);  // errores de CRUD
-  // Toast temporal tras guardar un trade nuevo con éxito — el usuario se
+  // Toast temporal tras una operación exitosa sobre un trade — el usuario se
   // queda dentro de Doers después de Registrar (xPlannation ya no cierra el
   // Dashboard automáticamente), así que necesita una señal visual clara,
-  // no permanente, de que el guardado sí ocurrió.
+  // no permanente, de que la operación sí ocurrió. Un único mecanismo,
+  // reutilizado por addTrade (éxito) y deleteTrade (éxito) — ver
+  // showToast() más abajo — nunca un segundo sistema de notificación.
   //
   // "visible" → "closing" → "hidden" en vez de un simple booleano: la barra
   // de progreso se consume durante "visible" (duración = TOAST_VISIBLE_MS,
   // vía la animación CSS toastDrain), luego pasamos a "closing" para el
   // fade-out (TOAST_FADE_MS, vía la clase .closing) antes de desmontar del
-  // todo. toastKey fuerza un remount del toast completo en cada guardado —
-  // si el usuario registra un segundo trade mientras el toast anterior
+  // todo. toastKey fuerza un remount del toast completo en cada trigger —
+  // si el usuario dispara una segunda operación mientras el toast anterior
   // sigue visible, la barra de progreso reinicia limpiamente desde 100%
   // en vez de intentar reiniciar una animación CSS ya en curso sobre el
   // mismo nodo del DOM.
-  const [toastPhase, setToastPhase] = useState("hidden"); // "hidden" | "visible" | "closing"
-  const [toastKey,   setToastKey]   = useState(0);
+  const [toastPhase,   setToastPhase]   = useState("hidden"); // "hidden" | "visible" | "closing"
+  const [toastMessage, setToastMessage] = useState("");
+  const [toastKey,     setToastKey]     = useState(0);
   const toastTimersRef = useRef([]);
   useEffect(() => () => toastTimersRef.current.forEach(clearTimeout), []); // limpieza si App llegara a desmontarse
   const [mobNavOpen, setMobNavOpen] = useState(false);
@@ -3294,6 +3316,21 @@ export default function App() {
   const TOAST_VISIBLE_MS = 3200; // duración de la barra de progreso
   const TOAST_FADE_MS    = 320;  // duración del fade-out tras consumirse
 
+  // Único disparador del toast — reutilizado tal cual por addTrade (éxito) y
+  // deleteTrade (éxito) más abajo. Mismo componente, misma posición, misma
+  // animación, misma duración, misma barra de progreso, mismo fade-out: solo
+  // cambia el texto.
+  function showToast(message) {
+    toastTimersRef.current.forEach(clearTimeout);
+    setToastMessage(message);
+    setToastKey(k => k + 1);
+    setToastPhase("visible");
+    toastTimersRef.current = [
+      setTimeout(() => setToastPhase("closing"), TOAST_VISIBLE_MS),
+      setTimeout(() => setToastPhase("hidden"), TOAST_VISIBLE_MS + TOAST_FADE_MS),
+    ];
+  }
+
   async function addTrade(t) {
     setOpError(null);
     const { data, error: err } = await addTradeAsync(t);
@@ -3303,13 +3340,7 @@ export default function App() {
       sendTradeSaved(data);
       setBridgeContext(null);
     }
-    toastTimersRef.current.forEach(clearTimeout);
-    setToastKey(k => k + 1);
-    setToastPhase("visible");
-    toastTimersRef.current = [
-      setTimeout(() => setToastPhase("closing"), TOAST_VISIBLE_MS),
-      setTimeout(() => setToastPhase("hidden"), TOAST_VISIBLE_MS + TOAST_FADE_MS),
-    ];
+    showToast(T("Trade registrado correctamente"));
   }
 
   async function updateTrade(t) {
@@ -3322,7 +3353,8 @@ export default function App() {
   async function deleteTrade(id) {
     setOpError(null);
     const { error: err } = await deleteTradeAsync(id);
-    if (err) setOpError(err);
+    if (err) { setOpError(err); return; } // eliminación falló: sin toast, mismo manejo de error de siempre
+    showToast(T("Trade eliminado"));
   }
 
   const curMonthPnl=currentMonthTrades.filter(t=>t.ejecutado).reduce((s,t)=>s+t.pnl,0);
@@ -3374,7 +3406,7 @@ export default function App() {
           style={{ position:"fixed", left:"50%", bottom:24, zIndex:9999, minWidth:280, maxWidth:"90vw", background:G.surfaceAlt, border:`1px solid ${G.accent}55`, borderRadius:10, boxShadow:"0 12px 36px rgba(0,0,0,0.45)", overflow:"hidden", pointerEvents:"none" }}>
           <div style={{ display:"flex", alignItems:"center", gap:9, padding:"12px 16px 10px" }}>
             <span style={{ color:G.accent, fontSize:15, lineHeight:1 }}>✓</span>
-            <span style={{ color:G.textPrimary, fontFamily:G.fontDisplay, fontWeight:700, fontSize:13 }}>{T("Trade registrado correctamente")}</span>
+            <span style={{ color:G.textPrimary, fontFamily:G.fontDisplay, fontWeight:700, fontSize:13 }}>{toastMessage}</span>
           </div>
           <div style={{ height:3, background:G.border }}>
             <div className="trade-toast-bar" style={{ height:"100%", background:G.accent, animationDuration:`${TOAST_VISIBLE_MS}ms` }} />
