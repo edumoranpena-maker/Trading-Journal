@@ -358,6 +358,30 @@ let G = makeTokens("dark");
 
 const pColor = v => v > 0 ? G.accent : v < 0 ? G.red : G.textSec;
 
+// Clasificación visual EXCLUSIVA para la tabla/lista de Trades — NO es
+// pColor() (usado en 28+ sitios para RR, deltas de capital, etc. en
+// Stats/streaks — cambiarla alteraría esas métricas) y NO reutiliza
+// getCalendarDayResult() (definida más abajo, junto a TradingCalendar):
+// esa función trata pnl === -1 como BE (límite exclusivo en el lado
+// negativo, tal como se especificó explícitamente cuando se implementó el
+// calendario), mientras que esta tarea pide -$1 → Loss (límite inclusivo,
+// simétrico con +$1 → Win) para la tabla. Como el calendario no debía
+// tocarse, esto queda como una función separada en vez de una reutilización
+// directa, para no propagar una diferencia de límite no solicitada hacia
+// el calendario.
+//   pnl >= 1$   → "win"
+//   pnl <= -1$  → "loss"
+//   otherwise   → "be"
+function tableTradeResult(pnl) {
+  if (pnl >= 1) return "win";
+  if (pnl <= -1) return "loss";
+  return "be";
+}
+function tableTradeColor(pnl) {
+  const r = tableTradeResult(pnl);
+  return r === "win" ? G.accent : r === "loss" ? G.red : G.textSec;
+}
+
 // ─── Constants ────────────────────────────────────────────────────────────────
 const SETUPS   = ["IOF","EOF","Pullback","Mitigación","Continuación Interna","LQ Pool"];
 const MERCADOS = ["Forex","Commodities","Índices"];
@@ -1566,7 +1590,7 @@ function TradeTable({ trades, onDelete, onEdit, showDelete=true }) {
               <td style={{padding:"8px 10px",color:G.textSec,fontSize:10,whiteSpace:"nowrap"}}>{t.sesion}</td>
               <td style={{padding:"8px 10px"}}>${t.capital}</td>
               <td style={{padding:"8px 10px",fontWeight:600,color:pColor(t.rr)}}>{fmtR(t.rr)}</td>
-              <td style={{padding:"8px 10px",fontWeight:600,color:pColor(t.pnl),whiteSpace:"nowrap"}}>{fmtD(t.pnl)}</td>
+              <td style={{padding:"8px 10px",fontWeight:600,color:tableTradeColor(t.pnl),whiteSpace:"nowrap"}}>{fmtD(t.pnl)}</td>
               <td style={{padding:"8px 10px",textAlign:"center"}}>{t.ejecutado?<span style={{color:G.accent,fontSize:13}}>✓</span>:<span style={{color:G.textMuted,fontSize:13}}>—</span>}</td>
               <td style={{padding:"8px 10px"}}><SetupChip setup={t.setup}/></td>
               <td style={{padding:"8px 10px"}}><ValidityDots n={t.validez}/></td>
