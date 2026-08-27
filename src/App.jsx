@@ -358,27 +358,24 @@ let G = makeTokens("dark");
 
 const pColor = v => v > 0 ? G.accent : v < 0 ? G.red : G.textSec;
 
-// Clasificación visual EXCLUSIVA para la tabla/lista de Trades — NO es
-// pColor() (usado en 28+ sitios para RR, deltas de capital, etc. en
-// Stats/streaks — cambiarla alteraría esas métricas) y NO reutiliza
-// getCalendarDayResult() (definida más abajo, junto a TradingCalendar):
-// esa función trata pnl === -1 como BE (límite exclusivo en el lado
-// negativo, tal como se especificó explícitamente cuando se implementó el
-// calendario), mientras que esta tarea pide -$1 → Loss (límite inclusivo,
-// simétrico con +$1 → Win) para la tabla. Como el calendario no debía
-// tocarse, esto queda como una función separada en vez de una reutilización
-// directa, para no propagar una diferencia de límite no solicitada hacia
-// el calendario.
-//   pnl >= 1$   → "win"
-//   pnl <= -1$  → "loss"
+// Clasificación visual COMPARTIDA por el calendario y la tabla/lista de
+// Trades — basada en `rr` (el R/R real del trade), NO en pnl en dólares.
+// Reemplaza las dos funciones separadas que existían antes (una para el
+// calendario, otra para la tabla) — existían por separado porque tenían
+// límites en dólares distintos entre sí; ahora que ambas usan la MISMA
+// regla en R, se centralizan en una sola función, tal como pide esta
+// tarea ("no crear otra definición diferente para cada componente").
+// Los límites son INCLUSIVOS en ambos extremos.
+//   rr >= 0.5   → "win"
+//   rr <= -0.5  → "loss"
 //   otherwise   → "be"
-function tableTradeResult(pnl) {
-  if (pnl >= 1) return "win";
-  if (pnl <= -1) return "loss";
+function tradeVisualResult(rr) {
+  if (rr >= 0.5) return "win";
+  if (rr <= -0.5) return "loss";
   return "be";
 }
-function tableTradeColor(pnl) {
-  const r = tableTradeResult(pnl);
+function tradeVisualColor(rr) {
+  const r = tradeVisualResult(rr);
   return r === "win" ? G.accent : r === "loss" ? G.red : G.textSec;
 }
 
@@ -1189,23 +1186,12 @@ function ExecSequence({ trades, year, month }) {
   );
 }
 
-// Regla de color EXCLUSIVA del calendario (TradingCalendar más abajo) —
-// deliberadamente separada de getResult()/getSysResult(), que se usan en
-// Winrate, Stats, streaks, y los desgloses por mercado/sesión/estado
-// mental. getResult() clasifica BE de forma proporcional al capital
-// (Math.abs(pnl) < capital*0.5); esta regla es un umbral absoluto en
-// dólares, y existe únicamente para decidir el color visual de cada día
-// del calendario — nunca debe usarse ni importarse fuera de
-// TradingCalendar.
-//   pnl < -1$        → "loss"
-//   -1$ <= pnl < 1$  → "be"
-//   pnl >= 1$        → "win"
-function getCalendarDayResult(pnl) {
-  if (pnl < -1) return "loss";
-  if (pnl >= 1) return "win";
-  return "be";
-}
-
+// Clasificación visual del calendario ahora vive en tradeVisualResult()
+// (definida arriba, junto a pColor) — compartida con la tabla de Trades.
+// Sigue siendo independiente de getResult()/getSysResult() (Winrate,
+// Stats, streaks, desgloses por mercado/sesión/estado mental): esta regla
+// nunca debe usarse para ningún cálculo estadístico, solo para el color
+// visual de cada día del calendario y de cada fila de la tabla.
 function TradingCalendar({ trades, viewYear: extYear, viewMonth: extMonth, onMonthChange }) {
   const [nowNY, setNowNY] = useState(()=>{const d=new Date(new Date().toLocaleString("en-US",{timeZone:"America/New_York"}));return{y:d.getFullYear(),m:d.getMonth(),d:d.getDate()};});
   useEffect(()=>{const tick=()=>{const d=new Date(new Date().toLocaleString("en-US",{timeZone:"America/New_York"}));setNowNY({y:d.getFullYear(),m:d.getMonth(),d:d.getDate()});};const id=setInterval(tick,60_000);return()=>clearInterval(id);},[]);
@@ -1218,7 +1204,7 @@ function TradingCalendar({ trades, viewYear: extYear, viewMonth: extMonth, onMon
   const setViewMonth = v => { if(controlled) onMonthChange?.(viewYear, typeof v==="function"?v(viewMonth):v); else setIntMonth(v); };
   const goCalPrev = ()=>{ if(viewMonth===0) onMonthChange?.(viewYear-1,11)||(!controlled&&(setIntYear(y=>y-1),setIntMonth(11))); else onMonthChange?.(viewYear,viewMonth-1)||(!controlled&&setIntMonth(m=>m-1)); };
   const goCalNext = ()=>{ if(viewMonth===11) onMonthChange?.(viewYear+1,0)||(!controlled&&(setIntYear(y=>y+1),setIntMonth(0))); else onMonthChange?.(viewYear,viewMonth+1)||(!controlled&&setIntMonth(m=>m+1)); };
-  const dayMap=useMemo(()=>{const m={};trades.filter(t=>t.ejecutado).forEach(t=>{const[yrS,moS,dyS]=t.date.split("-");const yr2=parseInt(yrS),mo2=parseInt(moS)-1,dy2=parseInt(dyS);if(yr2===viewYear&&mo2===viewMonth){if(!m[dy2])m[dy2]={pnl:0,count:0};m[dy2].pnl+=t.pnl;m[dy2].count++;}});return m;},[trades,viewYear,viewMonth]);
+  const dayMap=useMemo(()=>{const m={};trades.filter(t=>t.ejecutado).forEach(t=>{const[yrS,moS,dyS]=t.date.split("-");const yr2=parseInt(yrS),mo2=parseInt(moS)-1,dy2=parseInt(dyS);if(yr2===viewYear&&mo2===viewMonth){if(!m[dy2])m[dy2]={pnl:0,count:0,rr:0};m[dy2].pnl+=t.pnl;m[dy2].count++;m[dy2].rr+=(Number(t.rr)||0);}});return m;},[trades,viewYear,viewMonth]);
   const firstDow=new Date(viewYear,viewMonth,1).getDay();
   const daysInMonth=new Date(viewYear,viewMonth+1,0).getDate();
   const totalPnl=Object.values(dayMap).reduce((s,v)=>s+v.pnl,0);
@@ -1235,7 +1221,7 @@ function TradingCalendar({ trades, viewYear: extYear, viewMonth: extMonth, onMon
       <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:4, marginBottom:4 }}>{DIAS_SHORT.map(d=><div key={d} style={{ textAlign:"center", fontSize:9, color:G.textSec, padding:"4px 0", letterSpacing:"0.06em" }}>{d}</div>)}</div>
       <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:4 }}>
         {Array.from({length:firstDow}).map((_,i)=><div key={`e${i}`}/>)}
-        {Array.from({length:daysInMonth}).map((_,i)=>{const day=i+1,data=dayMap[day],isToday=viewYear===nowNY.y&&viewMonth===nowNY.m&&day===nowNY.d;let bg=G.surfaceAlt,border=G.border,pnlColor=G.textSec;if(data){const cr=getCalendarDayResult(data.pnl);if(cr==="win"){bg="rgba(0,200,150,0.14)";border=`${G.accent}55`;pnlColor=G.accent;}else if(cr==="loss"){bg="rgba(240,64,96,0.14)";border=`${G.red}55`;pnlColor=G.red;}else{bg="rgba(232,237,248,0.06)";border=`${G.white}33`;pnlColor=G.textSec;}}return(<div key={day} style={{background:bg,border:`1px solid ${border}`,borderRadius:7,padding:"8px 6px",minHeight:70,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-start",gap:3,textAlign:"center"}}><span style={{fontSize:11,color:isToday?G.blue:G.textSec,fontWeight:isToday?700:400}}>{day}</span>{data&&<><span style={{fontSize:10,fontWeight:700,color:pnlColor,lineHeight:1}}>{fmtD(data.pnl)}</span><span style={{fontSize:9,color:G.textSec,lineHeight:1}}>{data.count} trade{data.count>1?"s":""}</span></>}</div>);})}
+        {Array.from({length:daysInMonth}).map((_,i)=>{const day=i+1,data=dayMap[day],isToday=viewYear===nowNY.y&&viewMonth===nowNY.m&&day===nowNY.d;let bg=G.surfaceAlt,border=G.border,pnlColor=G.textSec;if(data){const cr=tradeVisualResult(data.rr);if(cr==="win"){bg="rgba(0,200,150,0.14)";border=`${G.accent}55`;pnlColor=G.accent;}else if(cr==="loss"){bg="rgba(240,64,96,0.14)";border=`${G.red}55`;pnlColor=G.red;}else{bg="rgba(232,237,248,0.06)";border=`${G.white}33`;pnlColor=G.textSec;}}return(<div key={day} style={{background:bg,border:`1px solid ${border}`,borderRadius:7,padding:"8px 6px",minHeight:70,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-start",gap:3,textAlign:"center"}}><span style={{fontSize:11,color:isToday?G.blue:G.textSec,fontWeight:isToday?700:400}}>{day}</span>{data&&<><span style={{fontSize:10,fontWeight:700,color:pnlColor,lineHeight:1}}>{fmtD(data.pnl)}</span><span style={{fontSize:9,color:G.textSec,lineHeight:1}}>{data.count} trade{data.count>1?"s":""}</span></>}</div>);})}
       </div>
       <div style={{ display:"flex", gap:14, marginTop:12, fontSize:9, color:G.textSec }}><span style={{ color:G.accent }}>▮ Día positivo</span><span style={{ color:G.red }}>▮ Día negativo</span><span style={{ color:G.white }}>▮ Breakeven</span></div>
     </div>
@@ -1590,7 +1576,7 @@ function TradeTable({ trades, onDelete, onEdit, showDelete=true }) {
               <td style={{padding:"8px 10px",color:G.textSec,fontSize:10,whiteSpace:"nowrap"}}>{t.sesion}</td>
               <td style={{padding:"8px 10px"}}>${t.capital}</td>
               <td style={{padding:"8px 10px",fontWeight:600,color:pColor(t.rr)}}>{fmtR(t.rr)}</td>
-              <td style={{padding:"8px 10px",fontWeight:600,color:tableTradeColor(t.pnl),whiteSpace:"nowrap"}}>{fmtD(t.pnl)}</td>
+              <td style={{padding:"8px 10px",fontWeight:600,color:tradeVisualColor(t.rr),whiteSpace:"nowrap"}}>{fmtD(t.pnl)}</td>
               <td style={{padding:"8px 10px",textAlign:"center"}}>{t.ejecutado?<span style={{color:G.accent,fontSize:13}}>✓</span>:<span style={{color:G.textMuted,fontSize:13}}>—</span>}</td>
               <td style={{padding:"8px 10px"}}><SetupChip setup={t.setup}/></td>
               <td style={{padding:"8px 10px"}}><ValidityDots n={t.validez}/></td>
