@@ -144,7 +144,7 @@ function PageHeader({ traderName, title, range, compact }) {
           <div style={{ fontSize:22, letterSpacing:"0.04em", color:C.sub, fontWeight:500, textTransform:"uppercase" }}>{traderName}</div>
           <div style={{ fontSize:compact ? 40 : 56, fontWeight:800, color:C.ink, letterSpacing:"-0.02em", lineHeight:1.12, marginTop:compact ? 8 : 14 }}>{title}</div>
         </div>
-        <div style={{ fontSize:26, color:C.sub, paddingBottom:compact ? 6 : 10 }}>{range}</div>
+        <div style={{ fontSize:34, color:C.ink, fontWeight:600, paddingBottom:compact ? 6 : 10 }}>{range}</div>
       </div>
       <Rule weight={2.5} color={C.ink} style={{ marginTop:compact ? 14 : 18 }}/>
     </>
@@ -206,7 +206,7 @@ export function TrackRecordPage({ data, rows, pageIndex, totalPages, traderName,
       width:TR_PAGE_W, height:TR_PAGE_H, boxSizing:"border-box", background:"#fff", color:C.ink,
       fontFamily:FONT, padding:"46px 55px 40px", display:"flex", flexDirection:"column", overflow:"hidden", position:"relative",
     }}>
-      <PageHeader traderName={traderName} title={first ? title : `${title} (cont.)`} range={periodName} compact={!first}/>
+      <PageHeader traderName={traderName} title={first ? title : `${title} (pag. ${pageIndex + 1})`} range={periodName} compact={!first}/>
 
       {first && (
         <>
