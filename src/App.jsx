@@ -142,7 +142,7 @@ const TRANSLATIONS = {
   "▲ Positivo":{ en:"▲ Positive", es:"▲ Positivo" }, "▼ Negativo":{ en:"▼ Negative", es:"▼ Negativo" },
   "No hay trades en el período seleccionado.":{ en:"No trades in selected period.", es:"No hay trades en el período seleccionado." },
   "Tu reporte aparecerá aquí":{ en:"Your report will appear here", es:"Tu reporte aparecerá aquí" },
-  "Selecciona período y tipo, luego presiona":{ en:"Select period and type, then press", es:"Selecciona período y tipo, luego presiona" },
+  "Selecciona período y tipo de reporte, luego presiona":{ en:"Select period and type, then press", es:"Selecciona período y tipo, luego presiona" },
   "Generar Reporte":{ en:"Generate Report", es:"Generar Reporte" },
   "⬇ Descargar PDF":{ en:"⬇ Download PDF", es:"⬇ Descargar PDF" },
   "⟳ Generando...":{ en:"⟳ Generating...", es:"⟳ Generando..." },
@@ -352,6 +352,8 @@ const USE_SUPABASE = true;
 // Importación condicional del hook — sólo carga Supabase si está activado.
 // En modo demo, usamos una implementación local que no toca la red.
 import { useTrades } from "./hooks/useTrades";
+import { TrackRecordPage, buildTrackRecordData, paginateRows, TR_PAGE_W, TR_PAGE_H } from "./components/TrackRecord";
+import { captureNode, stackCanvases, downloadCanvasPNG, canvasesToPDF, reportFileName } from "./lib/reportExport";
 
 // ─── Design tokens (dark default — overridden reactively in App) ──────────────
 let G = makeTokens("dark");
@@ -2512,6 +2514,7 @@ function normalizeImport(rows) {
 
 // Tipos de reporte disponibles
 const REPORT_TYPES = [
+  { id:"trackrecord", label:"Track Record",        icon:"🏆", desc:"Resultado en R, win rate, curva de equity y tabla de trades. Listo para compartir" },
   { id:"metricas", label:"Métricas Generales",    icon:"📊", desc:"KPIs completos, rachas, ejecución y resumen del período" },
   { id:"mental",   label:"Mental State Report",   icon:"🧠", desc:"Rendimiento agrupado por estado mental con ejecución y PnL" },
   { id:"edge",     label:"Edge Realization Report", icon:"⚡", desc:"Análisis de validez del edge: setups válidos, execution rate, winrate, expectancy y drawdown" },
@@ -2849,16 +2852,101 @@ async function generatePDF(reportContent, reportType, periodLabel) {
   doc.save(fileName);
 }
 
+// Galería horizontal: muestra 2 tipos de reporte por vez, con flechas ‹ ›.
+function ReportTypeGallery({ types, selected, onSelect }) {
+  const VISIBLE = 2, GAP = 10;
+  const maxStart = Math.max(0, types.length - VISIBLE);
+  const [start, setStart] = useState(0);
+  const touchX = useRef(null);
+  const go = d => setStart(s => Math.min(maxStart, Math.max(0, s + d)));
+
+  const arrow = (dir, disabled) => ({
+    flexShrink:0, width:34, height:34, borderRadius:"50%", border:`1px solid ${disabled ? G.border : G.accent+"66"}`,
+    background:disabled ? "transparent" : `${G.accent}14`, color:disabled ? G.textMuted : G.accent, cursor:disabled ? "default" : "pointer",
+    opacity:disabled ? 0.45 : 1, fontSize:18, lineHeight:1, display:"flex", alignItems:"center", justifyContent:"center", padding:0, transition:"all 0.15s",
+  });
+
+  return (
+    <div>
+      <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+        <button aria-label="Anterior" onClick={() => go(-1)} disabled={start === 0} style={arrow("l", start === 0)}>‹</button>
+        <div
+          style={{ flex:1, minWidth:0, overflow:"hidden" }}
+          onTouchStart={e => { touchX.current = e.touches[0].clientX; }}
+          onTouchEnd={e => {
+            if (touchX.current == null) return;
+            const dx = e.changedTouches[0].clientX - touchX.current; touchX.current = null;
+            if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
+          }}>
+          <div style={{ display:"flex", gap:GAP, transform:`translateX(calc(${-start} * (50% + ${GAP/2}px)))`, transition:"transform 0.28s ease" }}>
+            {types.map(rt => {
+              const sel = selected === rt.id;
+              return (
+                <button key={rt.id} onClick={() => onSelect(rt.id)}
+                  style={{ flex:`0 0 calc(50% - ${GAP/2}px)`, minWidth:0, boxSizing:"border-box", background:sel?`${G.accent}12`:G.surfaceAlt, border:`1px solid ${sel?G.accent:G.border}`, borderRadius:10, padding:"14px 14px", cursor:"pointer", textAlign:"left", transition:"background 0.15s, border-color 0.15s", overflow:"hidden" }}>
+                  <div style={{ display:"flex", alignItems:"center", flexWrap:"wrap", gap:"4px 8px", marginBottom:6, minWidth:0 }}>
+                    <span style={{ fontSize:18, flexShrink:0 }}>{rt.icon}</span>
+                    <span style={{ fontSize:12, fontWeight:600, color:sel?G.accent:G.textPrimary, fontFamily:G.fontDisplay, minWidth:0, overflowWrap:"break-word", lineHeight:1.25 }}>{rt.label}</span>
+                  </div>
+                  <div style={{ fontSize:10, color:G.textSec, lineHeight:1.45, overflowWrap:"break-word" }}>{rt.desc}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <button aria-label="Siguiente" onClick={() => go(1)} disabled={start >= maxStart} style={arrow("r", start >= maxStart)}>›</button>
+      </div>
+      {/* Indicador de posición */}
+      <div style={{ display:"flex", justifyContent:"center", gap:5, marginTop:10 }}>
+        {Array.from({ length:maxStart + 1 }).map((_, i) => (
+          <span key={i} onClick={() => setStart(i)} style={{ width:i===start?16:6, height:6, borderRadius:3, background:i===start?G.accent:G.border, cursor:"pointer", transition:"all 0.2s" }}/>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Vista previa del Track Record escalada al ancho disponible (las páginas son de 1024 px fijos).
+function ScaledPages({ children, pageW, pageH, count }) {
+  const boxRef = useRef(null);
+  const [k, setK] = useState(1);
+  useEffect(() => {
+    const el = boxRef.current; if (!el) return;
+    const upd = () => setK(Math.min(1, el.clientWidth / pageW));
+    upd();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(upd) : null;
+    ro?.observe(el); window.addEventListener("resize", upd);
+    return () => { ro?.disconnect(); window.removeEventListener("resize", upd); };
+  }, [pageW]);
+  const GAP = 16;
+  return (
+    <div ref={boxRef} style={{ width:"100%" }}>
+      <div style={{ width:pageW * k, height:(pageH * count + GAP * (count - 1)) * k, position:"relative", margin:"0 auto" }}>
+        <div style={{ width:pageW, transform:`scale(${k})`, transformOrigin:"top left", display:"flex", flexDirection:"column", gap:GAP, boxShadow:"none" }}>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const TR_NAME_KEY = "pulsecore_trackrecord_name";
+
 // ─── Reportes Tab Component ───────────────────────────────────────────────────
 function ReportesTab({ trades, setExportModal, setImportModal, importFeedback, setImportFeedback }) {
   const [reportTf,     setReportTf]     = useState("monthly");
   const [reportPeriod, setReportPeriod] = useState("");
-  const [selectedType, setSelectedType] = useState("metricas");
+  const [selectedType, setSelectedType] = useState("trackrecord");
   const [generatedContent, setGeneratedContent] = useState(null);
   const [activeReport,     setActiveReport]     = useState(null);
   const [error,            setError]            = useState(null);
-  const [downloadingPdf,   setDownloadingPdf]   = useState(false);
+  const [downloading,      setDownloading]      = useState(null); // "pdf" | "img" | null
+  const [traderName, setTraderName] = useState(() => { try { return localStorage.getItem(TR_NAME_KEY) || "Luis Morp Trades"; } catch { return "Luis Morp Trades"; } });
   const previewRef = useRef(null);
+  const trExportRef = useRef(null);   // páginas del Track Record a tamaño real (fuera de pantalla)
+  const mdExportRef = useRef(null);   // reportes de texto renderizados sin scroll (fuera de pantalla)
+
+  useEffect(() => { try { localStorage.setItem(TR_NAME_KEY, traderName); } catch {} }, [traderName]);
 
   useEffect(() => {
     const opts = buildPeriodOptions(reportTf, trades);
@@ -2871,11 +2959,16 @@ function ReportesTab({ trades, setExportModal, setImportModal, importFeedback, s
   const filteredTrades = useMemo(() => filterByPeriod(trades, reportTf, reportPeriod), [trades, reportTf, reportPeriod]);
   const stats          = useMemo(() => calcStats(filteredTrades), [filteredTrades]);
   const periodLabel    = useMemo(() => periodOptions.find(o => o.id === reportPeriod)?.label || reportPeriod || "Período", [periodOptions, reportPeriod]);
+  const trData         = useMemo(() => buildTrackRecordData(filteredTrades, getResult), [filteredTrades]);
+  const trPages        = useMemo(() => paginateRows(trData.rows), [trData]);
+  const hasExecuted    = trData.counts.total > 0;
 
   function handleGenerate() {
     if (!filteredTrades.length) { setError("No hay trades en el período seleccionado."); return; }
+    if (selectedType === "trackrecord" && !hasExecuted) { setError("No hay trades ejecutados en el período seleccionado."); return; }
     setError(null);
     let content = "";
+    if (selectedType === "trackrecord") content = "[[TRACKRECORD]]";
     if (selectedType === "metricas") content = buildMetricasReport(stats, filteredTrades, periodLabel);
     if (selectedType === "mental")   content = buildMentalReport(filteredTrades, periodLabel);
     if (selectedType === "edge")     content = buildEdgeReport(stats, filteredTrades, periodLabel);
@@ -2884,12 +2977,42 @@ function ReportesTab({ trades, setExportModal, setImportModal, importFeedback, s
     setTimeout(() => previewRef.current?.scrollIntoView({ behavior:"smooth", block:"start" }), 100);
   }
 
+  // Captura el reporte activo como lista de canvas (1 por página)
+  async function captureReport(scale) {
+    if (activeReport === "trackrecord") {
+      const nodes = [...trExportRef.current.querySelectorAll(".tr-page")];
+      const out = [];
+      for (const n of nodes) out.push(await captureNode(n, { scale, backgroundColor:"#ffffff" }));
+      return out;
+    }
+    return [await captureNode(mdExportRef.current, { scale, backgroundColor:G.surface })];
+  }
+
   async function handleDownloadPDF() {
     if (!generatedContent) return;
-    setDownloadingPdf(true);
-    try { await generatePDF(generatedContent, activeReport, periodLabel); }
+    setDownloading("pdf");
+    try {
+      if (activeReport === "trackrecord") {
+        // Hoja visual: una página por cada bloque de la tabla, con la misma proporción que la imagen
+        const canvases = await captureReport(2);
+        await canvasesToPDF(canvases, reportFileName(activeReport, periodLabel, "pdf"));
+      } else {
+        await generatePDF(generatedContent, activeReport, periodLabel);
+      }
+    }
     catch (e) { setError("Error al generar PDF: " + e.message); }
-    finally { setDownloadingPdf(false); }
+    finally { setDownloading(null); }
+  }
+
+  async function handleDownloadImage() {
+    if (!generatedContent) return;
+    setDownloading("img");
+    try {
+      const canvases = await captureReport(2);
+      await downloadCanvasPNG(stackCanvases(canvases), reportFileName(activeReport, periodLabel, "png"));
+    }
+    catch (e) { setError("Error al generar la imagen: " + e.message); }
+    finally { setDownloading(null); }
   }
 
   function renderContent(content) {
@@ -2933,7 +3056,7 @@ function ReportesTab({ trades, setExportModal, setImportModal, importFeedback, s
       {/* Header */}
       <div style={{ marginBottom:24 }}>
         <h1 style={{ fontFamily:G.fontUI, fontSize:22, fontWeight:700, letterSpacing:"-0.03em", marginBottom:4 }}>Reportes</h1>
-        <p style={{ fontSize:11, color:G.textSec }}>Genera y descarga reportes PDF de tus datos de trading</p>
+        <p style={{ fontSize:11, color:G.textSec }}>Genera y descarga reportes en PDF o imagen de tus datos de trading</p>
       </div>
 
       {/* 1. Período */}
@@ -2953,18 +3076,15 @@ function ReportesTab({ trades, setExportModal, setImportModal, importFeedback, s
       {/* 2. Tipo de reporte */}
       <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:12, padding:20, marginBottom:14 }}>
         <div style={{ fontSize:9, color:G.textSec, letterSpacing:"0.14em", textTransform:"uppercase", fontFamily:G.fontDisplay, marginBottom:14 }}>2. Tipo de Reporte</div>
-        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10 }}>
-          {REPORT_TYPES.map(rt => (
-            <button key={rt.id} onClick={() => { setSelectedType(rt.id); setGeneratedContent(null); setError(null); }}
-              style={{ background:selectedType===rt.id?`${G.accent}12`:G.surfaceAlt, border:`1px solid ${selectedType===rt.id?G.accent:G.border}`, borderRadius:10, padding:"14px 16px", cursor:"pointer", textAlign:"left", transition:"all 0.15s" }}>
-              <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:5 }}>
-                <span style={{ fontSize:18 }}>{rt.icon}</span>
-                <span style={{ fontSize:12, fontWeight:600, color:selectedType===rt.id?G.accent:G.textPrimary, fontFamily:G.fontDisplay }}>{rt.label}</span>
-              </div>
-              <div style={{ fontSize:10, color:G.textSec, lineHeight:1.4 }}>{rt.desc}</div>
-            </button>
-          ))}
-        </div>
+        <ReportTypeGallery types={REPORT_TYPES} selected={selectedType}
+          onSelect={id => { setSelectedType(id); setGeneratedContent(null); setError(null); }}/>
+        {selectedType === "trackrecord" && (
+          <div style={{ marginTop:14, display:"flex", alignItems:"center", gap:10, flexWrap:"wrap" }}>
+            <label style={{ fontSize:10, color:G.textSec, letterSpacing:"0.08em", textTransform:"uppercase", fontFamily:G.fontDisplay }}>Nombre en el reporte</label>
+            <input value={traderName} onChange={e => { setTraderName(e.target.value); }} maxLength={40} placeholder="Tu nombre o marca"
+              style={{ flex:"1 1 180px", minWidth:0, background:G.bg, border:`1px solid ${G.border}`, borderRadius:7, padding:"8px 10px", color:G.textPrimary, fontSize:12, fontFamily:G.fontUI, outline:"none" }}/>
+          </div>
+        )}
       </div>
 
       {/* 3. Generar */}
@@ -2983,7 +3103,7 @@ function ReportesTab({ trades, setExportModal, setImportModal, importFeedback, s
       {/* Reporte generado */}
       {generatedContent && (
         <div ref={previewRef} style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:12, overflow:"hidden", marginBottom:24 }}>
-          <div style={{ background:"rgba(0,200,150,0.06)", borderBottom:`1px solid ${G.border}`, padding:"16px 20px", display:"flex", alignItems:"center", justifyContent:"space-between" }}>
+          <div style={{ background:"rgba(0,200,150,0.06)", borderBottom:`1px solid ${G.border}`, padding:"16px 20px", display:"flex", alignItems:"center", justifyContent:"space-between", gap:12, flexWrap:"wrap" }}>
             <div style={{ display:"flex", alignItems:"center", gap:10 }}>
               <span style={{ fontSize:20 }}>{REPORT_TYPES.find(r=>r.id===activeReport)?.icon}</span>
               <div>
@@ -2991,14 +3111,30 @@ function ReportesTab({ trades, setExportModal, setImportModal, importFeedback, s
                 <div style={{ fontSize:10, color:G.textSec }}>Período: <span style={{ color:G.accent }}>{periodLabel}</span> · {filteredTrades.length} registros</div>
               </div>
             </div>
-            <button onClick={handleDownloadPDF} disabled={downloadingPdf}
-              style={{ background:G.accent, color:G.bg, border:"none", borderRadius:8, padding:"9px 18px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:700, fontSize:11, display:"flex", alignItems:"center", gap:6 }}>
-              {downloadingPdf ? "⟳ Generando..." : "⬇ Descargar PDF"}
-            </button>
+            <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
+              <button onClick={handleDownloadPDF} disabled={!!downloading}
+                style={{ background:G.accent, color:G.bg, border:"none", borderRadius:8, padding:"9px 16px", cursor:downloading?"wait":"pointer", fontFamily:G.fontDisplay, fontWeight:700, fontSize:11, display:"flex", alignItems:"center", gap:6, opacity:downloading&&downloading!=="pdf"?0.6:1 }}>
+                {downloading==="pdf" ? "⟳ Generando..." : "⬇ Descargar PDF"}
+              </button>
+              <button onClick={handleDownloadImage} disabled={!!downloading}
+                style={{ background:`${G.accent}14`, color:G.accent, border:`1px solid ${G.accent}66`, borderRadius:8, padding:"9px 16px", cursor:downloading?"wait":"pointer", fontFamily:G.fontDisplay, fontWeight:700, fontSize:11, display:"flex", alignItems:"center", gap:6, opacity:downloading&&downloading!=="img"?0.6:1 }}>
+                {downloading==="img" ? "⟳ Generando..." : "🖼 Descargar Imagen"}
+              </button>
+            </div>
           </div>
-          <div style={{ padding:"20px 24px", maxHeight:700, overflowY:"auto" }}>
-            {renderContent(generatedContent)}
-          </div>
+          {activeReport === "trackrecord" ? (
+            <div style={{ padding:16, background:G.surfaceAlt }}>
+              <ScaledPages pageW={TR_PAGE_W} pageH={TR_PAGE_H} count={trPages.length}>
+                {trPages.map((rows, i) => (
+                  <TrackRecordPage key={i} data={trData} rows={rows} pageIndex={i} totalPages={trPages.length} traderName={traderName.trim() || "Trading Journal"} tf={reportTf}/>
+                ))}
+              </ScaledPages>
+            </div>
+          ) : (
+            <div style={{ padding:"20px 24px", maxHeight:700, overflowY:"auto" }}>
+              {renderContent(generatedContent)}
+            </div>
+          )}
         </div>
       )}
 
@@ -3008,6 +3144,30 @@ function ReportesTab({ trades, setExportModal, setImportModal, importFeedback, s
           <div style={{ fontSize:40, marginBottom:12 }}>📄</div>
           <div style={{ fontSize:13, fontWeight:600, color:G.textPrimary, fontFamily:G.fontDisplay, marginBottom:8 }}>Tu reporte aparecerá aquí</div>
           <div style={{ fontSize:11, color:G.textSec, lineHeight:1.6 }}>Selecciona período y tipo, luego presiona <strong style={{ color:G.accent }}>Generar Reporte</strong></div>
+        </div>
+      )}
+
+      {/* Nodos ocultos a tamaño real, usados solo para exportar a imagen/PDF */}
+      {generatedContent && (
+        <div aria-hidden="true" style={{ position:"absolute", left:-10000, top:0, pointerEvents:"none" }}>
+          {activeReport === "trackrecord" ? (
+            <div ref={trExportRef} style={{ width:TR_PAGE_W }}>
+              {trPages.map((rows, i) => (
+                <TrackRecordPage key={i} data={trData} rows={rows} pageIndex={i} totalPages={trPages.length} traderName={traderName.trim() || "Trading Journal"} tf={reportTf}/>
+              ))}
+            </div>
+          ) : (
+            <div ref={mdExportRef} style={{ width:860, background:G.surface, fontFamily:G.fontUI }}>
+              <div style={{ background:"rgba(0,200,150,0.06)", borderBottom:`1px solid ${G.border}`, padding:"18px 24px", display:"flex", alignItems:"center", gap:10 }}>
+                <span style={{ fontSize:22 }}>{REPORT_TYPES.find(r=>r.id===activeReport)?.icon}</span>
+                <div>
+                  <div style={{ fontSize:15, fontWeight:700, color:G.textPrimary, fontFamily:G.fontDisplay }}>{REPORT_TYPES.find(r=>r.id===activeReport)?.label}</div>
+                  <div style={{ fontSize:11, color:G.textSec }}>Período: <span style={{ color:G.accent }}>{periodLabel}</span> · {filteredTrades.length} registros</div>
+                </div>
+              </div>
+              <div style={{ padding:"20px 24px 28px" }}>{renderContent(generatedContent)}</div>
+            </div>
+          )}
         </div>
       )}
 
