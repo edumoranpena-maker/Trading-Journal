@@ -36,15 +36,15 @@ function trim(n, dec) {
 // "+8.2R" / "-3R" / "0R"
 const fmtSigned = (n, dec = 1) => { const s = trim(n, dec); return (parseFloat(s) > 0 ? "+" : "") + s + "R"; };
 
-function dateRangeLabel(dates) {
-  if (!dates.length) return "";
-  const a = dates[0], b = dates[dates.length - 1];
-  const sameY = a.getFullYear() === b.getFullYear();
-  const sameM = sameY && a.getMonth() === b.getMonth();
-  if (sameM && a.getDate() === b.getDate()) return `${a.getDate()} ${MON[a.getMonth()]} ${a.getFullYear()}`;
-  if (sameM) return `${a.getDate()} – ${b.getDate()} ${MON[a.getMonth()]} ${a.getFullYear()}`;
-  if (sameY) return `${a.getDate()} ${MON[a.getMonth()]} – ${b.getDate()} ${MON[b.getMonth()]} ${b.getFullYear()}`;
-  return `${a.getDate()} ${MON[a.getMonth()]} ${a.getFullYear()} – ${b.getDate()} ${MON[b.getMonth()]} ${b.getFullYear()}`;
+const MONTH_FULL = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+// Nombre del período mostrado arriba a la derecha: "November" / "Quarter 3" / "2026"
+export function periodDisplayName(tf, periodId) {
+  const id = String(periodId || "");
+  if (tf === "monthly")   { const m = parseInt(id.split("-")[1], 10); return MONTH_FULL[m] || ""; }
+  if (tf === "quarterly") { const q = id.split("-Q")[1]; return q ? `Quarter ${q}` : ""; }
+  if (tf === "annual")    return id;
+  if (tf === "weekly")    return "Week";
+  return "All-Time";
 }
 
 const SESSION_SHORT = { "New York":"NY", "Londres":"London", "Overlap (Lon/NY)":"Overlap" };
@@ -95,7 +95,6 @@ export function buildTrackRecordData(trades, getResult) {
     rows, equity,
     counts: { total: rows.length, wins: wins.length, losses: losses.length, bes: bes.length },
     totalR, winRate, avgWin, maxDD, profitFactor,
-    range: dateRangeLabel(exec.map(e => e.d)),
   };
 }
 
@@ -143,7 +142,7 @@ function PageHeader({ traderName, title, range, compact }) {
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-end" }}>
         <div>
           <div style={{ fontSize:22, letterSpacing:"0.04em", color:C.sub, fontWeight:500, textTransform:"uppercase" }}>{traderName}</div>
-          <div style={{ fontSize:compact ? 40 : 56, fontWeight:800, color:C.ink, letterSpacing:"-0.02em", lineHeight:1.12 }}>{title}</div>
+          <div style={{ fontSize:compact ? 40 : 56, fontWeight:800, color:C.ink, letterSpacing:"-0.02em", lineHeight:1.12, marginTop:compact ? 8 : 14 }}>{title}</div>
         </div>
         <div style={{ fontSize:26, color:C.sub, paddingBottom:compact ? 6 : 10 }}>{range}</div>
       </div>
@@ -194,9 +193,9 @@ function Legend() {
 }
 
 // ── Página ────────────────────────────────────────────────────────────────────
-export function TrackRecordPage({ data, rows, pageIndex, totalPages, traderName, tf }) {
+export function TrackRecordPage({ data, rows, pageIndex, totalPages, traderName, tf, periodName }) {
   const first = pageIndex === 0;
-  const { counts, totalR, winRate, avgWin, maxDD, profitFactor, equity, range } = data;
+  const { counts, totalR, winRate, avgWin, maxDD, profitFactor, equity } = data;
   const title = `${TF_TITLE[tf] || ""} Track Record`.trim();
   const positive = totalR >= 0;
   const stat = { fontSize:50, fontWeight:700, color:C.ink, letterSpacing:"-0.01em", lineHeight:1.1 };
@@ -207,7 +206,7 @@ export function TrackRecordPage({ data, rows, pageIndex, totalPages, traderName,
       width:TR_PAGE_W, height:TR_PAGE_H, boxSizing:"border-box", background:"#fff", color:C.ink,
       fontFamily:FONT, padding:"46px 55px 40px", display:"flex", flexDirection:"column", overflow:"hidden", position:"relative",
     }}>
-      <PageHeader traderName={traderName} title={first ? title : `${title} (cont.)`} range={range} compact={!first}/>
+      <PageHeader traderName={traderName} title={first ? title : `${title} (cont.)`} range={periodName} compact={!first}/>
 
       {first && (
         <>
