@@ -352,8 +352,8 @@ const USE_SUPABASE = true;
 // Importación condicional del hook — sólo carga Supabase si está activado.
 // En modo demo, usamos una implementación local que no toca la red.
 import { useTrades } from "./hooks/useTrades";
-import { TrackRecordPage, buildTrackRecordData, paginateRows, TR_PAGE_W, TR_PAGE_H } from "./components/TrackRecord";
-import { captureNode, stackCanvases, downloadCanvasPNG, canvasesToPDF, reportFileName } from "./lib/reportExport";
+import { TrackRecordPage, buildTrackRecordData, paginateRows, periodDisplayName, TR_PAGE_W, TR_PAGE_H } from "./components/TrackRecord";
+import { captureNode, downloadCanvasPNG, canvasesToPDF, reportFileName } from "./lib/reportExport";
 
 // ─── Design tokens (dark default — overridden reactively in App) ──────────────
 let G = makeTokens("dark");
@@ -3009,7 +3009,12 @@ function ReportesTab({ trades, setExportModal, setImportModal, importFeedback, s
     setDownloading("img");
     try {
       const canvases = await captureReport(2);
-      await downloadCanvasPNG(stackCanvases(canvases), reportFileName(activeReport, periodLabel, "png"));
+      // Una imagen por hoja: 2 hojas → 2 PNG (_p1, _p2…)
+      for (let i = 0; i < canvases.length; i++) {
+        const suffix = canvases.length > 1 ? `_p${i + 1}` : "";
+        await downloadCanvasPNG(canvases[i], reportFileName(activeReport, periodLabel, "png").replace(/\.png$/, `${suffix}.png`));
+        if (i < canvases.length - 1) await new Promise(r => setTimeout(r, 400));
+      }
     }
     catch (e) { setError("Error al generar la imagen: " + e.message); }
     finally { setDownloading(null); }
@@ -3126,7 +3131,7 @@ function ReportesTab({ trades, setExportModal, setImportModal, importFeedback, s
             <div style={{ padding:16, background:G.surfaceAlt }}>
               <ScaledPages pageW={TR_PAGE_W} pageH={TR_PAGE_H} count={trPages.length}>
                 {trPages.map((rows, i) => (
-                  <TrackRecordPage key={i} data={trData} rows={rows} pageIndex={i} totalPages={trPages.length} traderName={traderName.trim() || "Trading Journal"} tf={reportTf}/>
+                  <TrackRecordPage key={i} data={trData} rows={rows} pageIndex={i} totalPages={trPages.length} traderName={traderName.trim() || "Trading Journal"} tf={reportTf} periodName={periodDisplayName(reportTf, reportPeriod)}/>
                 ))}
               </ScaledPages>
             </div>
@@ -3153,7 +3158,7 @@ function ReportesTab({ trades, setExportModal, setImportModal, importFeedback, s
           {activeReport === "trackrecord" ? (
             <div ref={trExportRef} style={{ width:TR_PAGE_W }}>
               {trPages.map((rows, i) => (
-                <TrackRecordPage key={i} data={trData} rows={rows} pageIndex={i} totalPages={trPages.length} traderName={traderName.trim() || "Trading Journal"} tf={reportTf}/>
+                <TrackRecordPage key={i} data={trData} rows={rows} pageIndex={i} totalPages={trPages.length} traderName={traderName.trim() || "Trading Journal"} tf={reportTf} periodName={periodDisplayName(reportTf, reportPeriod)}/>
               ))}
             </div>
           ) : (
