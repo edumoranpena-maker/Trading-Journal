@@ -47,7 +47,7 @@ export function periodDisplayName(tf, periodId) {
   return "All-Time";
 }
 
-const SESSION_SHORT = { "New York":"NY", "Londres":"London", "Overlap (Lon/NY)":"Overlap" };
+const SESSION_SHORT = { "New York":"New York", "Londres":"London", "Overlap (Lon/NY)":"Overlap" };
 
 // ── Datos ─────────────────────────────────────────────────────────────────────
 /**
