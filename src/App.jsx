@@ -230,6 +230,7 @@ function makeStyle(G) { return `
   .rh:hover{background:${G.surfaceHov}!important}
   .pill:hover{border-color:${G.borderHov}!important;color:${G.textPrimary}!important}
   .hero-ring{position:absolute;top:16px;right:18px}
+  .subbar-in{display:flex;align-items:center;gap:14px;padding-top:10px;padding-bottom:10px}
   .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
   .tabs-scroll{display:flex;overflow-x:auto;scrollbar-width:none}
   .tabs-scroll::-webkit-scrollbar{display:none}
@@ -245,8 +246,10 @@ function makeStyle(G) { return `
     .px-page{padding-left:14px;padding-right:14px}
     .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
     .hero-grid{gap:8px}
-    .hero-ring{top:14px;right:14px}
-    .hero-ring>div{transform:scale(0.72);transform-origin:top right}
+    .hero-ring{top:auto;bottom:14px;right:14px}
+    .hero-ring>div{transform:scale(0.62);transform-origin:bottom right}
+    .subbar-in{flex-direction:column;align-items:center;gap:8px;padding-top:8px;padding-bottom:8px}
+    .count-line{text-align:center}
     .split-2{grid-template-columns:1fr}
     .hide-sm{display:none}
     .tabs-scroll button{padding:8px 11px!important;font-size:12px!important}
@@ -506,23 +509,28 @@ function ProfileDrawer({ onClose, avatar, setAvatar }) {
 }
 
 // ─── Period bar: timeframe + period dropdowns, with record count below ────────
-function PeriodBar({ tf, setTf, tfPeriod, setTfPeriod, trades, count }) {
+function PeriodBar({ tf, setTf, tfPeriod, setTfPeriod, trades }) {
   const { T } = useContext(SettingsCtx);
   const tfOpts = useMemo(() => mkTfOpts(T), [T]);
   const periodOpts = useMemo(() => buildPeriodOptions(tf, trades), [tf, trades]);
   const allTime = tf === "alltime";
   return (
-    <div style={{ padding:"14px 0 4px" }}>
-      <div style={{ display:"flex", gap:8, alignItems:"stretch" }}>
-        <Dropdown label={T("Período")} value={tf} options={tfOpts} onChange={setTf} minWidth={128} icon={<Icon name="cal" size={15}/>} tone="amber"/>
-        {allTime
-          ? <Dropdown label={T("Rango")} value="all" options={[{ id:"all", label:T("Todo el historial") }]} onChange={()=>{}} disabled minWidth={160}/>
-          : <Dropdown label={tf==="weekly"?T("Semana"):tf==="monthly"?T("Mes"):tf==="quarterly"?T("Trimestre"):T("Año")} value={tfPeriod} options={periodOpts} onChange={setTfPeriod} minWidth={170}/>}
-      </div>
-      <div className="num" style={{ marginTop:10, fontSize:11.5, color:G.textSec, fontFamily:G.fontUI }}>
-        <span style={{ color:G.textPrimary, fontWeight:500, fontFamily:G.fontMono }}>{count}</span>{" "}
-        {count === 1 ? T("trade registrado en este período") : T("trades registrados en este período")}
-      </div>
+    <div style={{ display:"flex", gap:8, alignItems:"stretch" }}>
+      <Dropdown label={T("Período")} value={tf} options={tfOpts} onChange={setTf} minWidth={120} icon={<Icon name="cal" size={15}/>} tone="amber"/>
+      {allTime
+        ? <Dropdown label={T("Rango")} value="all" options={[{ id:"all", label:T("Todo el historial") }]} onChange={()=>{}} disabled minWidth={150}/>
+        : <Dropdown label={tf==="weekly"?T("Semana"):tf==="monthly"?T("Mes"):tf==="quarterly"?T("Trimestre"):T("Año")} value={tfPeriod} options={periodOpts} onChange={setTfPeriod} minWidth={160}/>}
+    </div>
+  );
+}
+
+// Record count: part of the page content (not sticky)
+function PeriodCount({ count }) {
+  const { T } = useContext(SettingsCtx);
+  return (
+    <div className="num count-line" style={{ fontSize:12, color:G.textSec, fontFamily:G.fontUI, margin:"0 0 14px" }}>
+      <span style={{ color:G.textPrimary, fontWeight:500 }}>{count}</span>{" "}
+      {count === 1 ? T("trade registrado en este período") : T("trades registrados en este período")}
     </div>
   );
 }
@@ -946,10 +954,12 @@ function MicroLabel({ children, hot=false, style }) {
 }
 
 // Thin number with a small, muted unit (reference style: 10,850 $)
-function BigNum({ value, unit, col, size=28 }) {
+function BigNum({ value, unit, prefix, col, size=28, fluid, unitBase=false }) {
   return (
-    <span className="num" style={{ fontFamily:G.fontUI, fontWeight:300, fontSize:size, lineHeight:1.05, letterSpacing:"-0.03em", color:col||G.textPrimary, whiteSpace:"nowrap" }}>
-      {value}{unit && <span style={{ fontSize:size*0.42, color:G.textMuted, marginLeft:3, fontWeight:400, verticalAlign:"top", position:"relative", top:size*0.08 }}>{unit}</span>}
+    <span className="num" style={{ fontFamily:G.fontUI, fontWeight:300, fontSize:fluid||size, lineHeight:1.05, letterSpacing:"-0.03em", color:col||G.textPrimary, whiteSpace:"nowrap" }}>
+      {prefix && <span style={{ fontSize:"0.5em", color:G.textMuted, marginRight:2, fontWeight:400 }}>{prefix}</span>}
+      {value}
+      {unit && <span style={{ fontSize:"0.42em", color:G.textMuted, marginLeft:3, fontWeight:400, ...(unitBase ? {} : { verticalAlign:"top", position:"relative", top:"0.2em" }) }}>{unit}</span>}
     </span>
   );
 }
@@ -995,14 +1005,12 @@ function SegRing({ segments, size=72, center, centerSub }) {
 }
 
 // Big headline stat (Win Rate / Profit)
-function HeroStat({ label, value, unit, col, sub, ring }) {
+function HeroStat({ label, value, unit, prefix, col, tint, sub, ring }) {
   return (
-    <div style={{ position:"relative", background:`linear-gradient(160deg, ${G.surfaceAlt} -30%, ${G.surface} 55%)`, borderRadius:24, padding:"18px 20px 18px", overflow:"hidden", minWidth:0 }}>
-      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start" }}>
-        <MicroLabel hot>{label}</MicroLabel>
-      </div>
+    <div style={{ position:"relative", background:`linear-gradient(120deg, ${G.surface} 28%, ${(tint||G.accent)}3a 135%)`, borderRadius:24, padding:"18px 20px 18px", overflow:"hidden", minWidth:0 }}>
+      <MicroLabel hot>{label}</MicroLabel>
       {ring && <div className="hero-ring">{ring}</div>}
-      <div style={{ margin:"14px 0 10px" }}><BigNum value={value} unit={unit} col={col} size={46}/></div>
+      <div style={{ margin:"14px 0 10px" }}><BigNum value={value} unit={unit} prefix={prefix} col={col} fluid="clamp(27px, 7.2vw, 46px)" unitBase/></div>
       <div className="num" style={{ fontFamily:G.fontUI, fontSize:13, color:G.textSec, display:"flex", gap:6, flexWrap:"wrap", alignItems:"baseline" }}>{sub}</div>
     </div>
   );
@@ -4042,41 +4050,49 @@ export default function App() {
 
       {profileOpen && <ProfileDrawer onClose={() => setProfileOpen(false)} avatar={avatar} setAvatar={setAvatar}/>}
 
-      {/* ── Period + navigation ── */}
-      <div className="px-page" style={{ maxWidth:1380, margin:"0 auto" }}>
-        {(tab === "dashboard" || tab === "analisis") && (
-          <PeriodBar tf={tf} setTf={setTf} tfPeriod={tfPeriod} setTfPeriod={setTfPeriod} trades={trades} count={filteredTrades.length}/>
-        )}
-        <nav className="tabs-scroll" aria-label="Secciones" style={{ marginTop:14, background:G.surface, borderRadius:999, padding:4, gap:2, width:"fit-content", maxWidth:"100%" }}>
-          {TABS.map(t => {
-            const on = tab === t.id;
-            return (
-              <button key={t.id} onClick={() => setTab(t.id)} aria-current={on ? "page" : undefined}
-                style={{
-                  background:on ? G.surfaceHov : "transparent", border:"none", borderRadius:999,
-                  color:on ? G.textPrimary : G.textMuted, padding:"9px 18px", cursor:"pointer", fontSize:13,
-                  fontFamily:G.fontUI, fontWeight:on ? 500 : 400, whiteSpace:"nowrap", transition:"all 0.18s",
-                }}>
-                {t.label}
-              </button>
-            );
-          })}
-        </nav>
+      {/* ── Sticky sub-bar: navigation + period ── */}
+      <div style={{ position:"sticky", top:54, zIndex:40, background:`${G.bg}f2`, backdropFilter:"blur(18px)", WebkitBackdropFilter:"blur(18px)" }}>
+        <div className="px-page subbar-in" style={{ maxWidth:1380, margin:"0 auto" }}>
+          <nav className="tabs-scroll" aria-label="Secciones" style={{ background:G.surface, borderRadius:999, padding:4, gap:2, maxWidth:"100%" }}>
+            {TABS.map(t => {
+              const on = tab === t.id;
+              return (
+                <button key={t.id} onClick={() => setTab(t.id)} aria-current={on ? "page" : undefined}
+                  style={{
+                    background:on ? G.surfaceHov : "transparent", border:"none", borderRadius:999,
+                    color:on ? G.textPrimary : G.textMuted, padding:"9px 18px", cursor:"pointer", fontSize:13,
+                    fontFamily:G.fontUI, fontWeight:on ? 500 : 400, whiteSpace:"nowrap", transition:"all 0.18s",
+                  }}>
+                  {t.label}
+                </button>
+              );
+            })}
+          </nav>
+          {(tab === "dashboard" || tab === "analisis") && (
+            <PeriodBar tf={tf} setTf={setTf} tfPeriod={tfPeriod} setTfPeriod={setTfPeriod} trades={trades}/>
+          )}
+        </div>
       </div>
 
       <main className="page-pad" style={{ maxWidth:1380, margin:"0 auto" }}>
 
         {/* ══════════ DASHBOARD ════════════════════════════════════════════ */}
+        {(tab === "dashboard" || tab === "analisis") && <PeriodCount count={filteredTrades.length}/>}
         {tab === "dashboard" && (
           <div className="fade-up">
             {/* Headline stats */}
             <div className="hero-grid" style={{ marginBottom:10 }}>
               <HeroStat label={T("Win Rate")} value={stats.winRate} unit="%"
-                col={parseFloat(stats.winRate) >= 50 ? G.accent : G.red}
+                col={parseFloat(stats.winRate) >= 50 ? G.accent : G.red} tint={parseFloat(stats.winRate) >= 50 ? G.accent : G.red}
                 ring={<SegRing size={76} segments={[{n:stats.wins,color:G.accent},{n:stats.bes,color:G.surfaceHov},{n:stats.losses,color:G.red}]} center={stats.total} centerSub="trades"/>}
                 sub={<><span style={{ color:G.accent }}>{stats.wins}W</span><span style={{ color:G.textMuted }}>·</span><span style={{ color:G.red }}>{stats.losses}L</span><span style={{ color:G.textMuted }}>·</span><span>{stats.bes}BE</span></>}/>
               <HeroStat label={T("Profit")}
-                value={stats.execCount >= 4 ? fmtNum1(stats.totalPnl) : "—"} unit={stats.execCount >= 4 ? "$" : undefined}
+                value={stats.execCount < 4 ? "—" : Math.abs(stats.totalPnl) >= 1000
+                  ? `${stats.totalPnl<0?"-":""}${Math.round(Math.abs(stats.totalPnl)).toLocaleString("en-US")}`
+                  : fmtNum1(stats.totalPnl)}
+                prefix={stats.execCount >= 4 && Math.abs(stats.totalPnl) >= 1000 ? "$" : undefined}
+                unit={stats.execCount >= 4 && Math.abs(stats.totalPnl) < 1000 ? "$" : undefined}
+                tint={stats.totalPnl < 0 ? G.red : G.accent}
                 col={stats.execCount >= 4 ? (stats.totalPnl<0?G.red:G.textPrimary) : G.textMuted}
                 sub={stats.execCount >= 4
                   ? <span style={{ color:pColor(parseFloat(stats.totalR)), background:parseFloat(stats.totalR)<0?G.redDim:G.accentDim, borderRadius:999, padding:"2px 10px", fontWeight:500 }}>{fmtR1(stats.totalR)}</span>
