@@ -19,6 +19,24 @@ const TRANSLATIONS = {
   "Trades":       { en:"Trades",       es:"Trades"       },
   "More Stats":   { en:"More Stats",   es:"More Stats"   },
   "Reportes":     { en:"Reports",      es:"Reportes"     },
+  "Overview":     { en:"Overview",     es:"Overview"     },
+  "Stats":        { en:"Stats",        es:"Stats"        },
+  "Analytics":    { en:"Analytics",    es:"Analytics"    },
+  // PulseX chrome
+  "Account":      { en:"Account",      es:"Account"      },
+  "Perfil":       { en:"Profile",      es:"Perfil"       },
+  "Cuenta":       { en:"Account",      es:"Cuenta"       },
+  "Período":      { en:"Period",       es:"Período"      },
+  "Rango":        { en:"Range",        es:"Rango"        },
+  "Todo el historial": { en:"Full history", es:"Todo el historial" },
+  "trade registrado en este período":   { en:"trade logged in this period",  es:"trade registrado en este período" },
+  "trades registrados en este período": { en:"trades logged in this period", es:"trades registrados en este período" },
+  "Quitar foto":  { en:"Remove photo", es:"Quitar foto"  },
+  "Cerrar sesión":{ en:"Sign out",     es:"Cerrar sesión"},
+  "Best Trade":   { en:"Best Trade",   es:"Mejor Trade"  },
+  "Profit":       { en:"Profit",       es:"Profit"       },
+  "Rendimiento por período": { en:"Performance by period", es:"Rendimiento por período" },
+  "Analytics — próximamente": { en:"Analytics — coming soon", es:"Analytics — próximamente" },
   "Trade registrado correctamente": { en:"Trade saved successfully", es:"Trade registrado correctamente" },
   "Trade eliminado": { en:"Trade deleted", es:"Trade eliminado" },
   // Dashboard labels
@@ -156,30 +174,39 @@ const TRANSLATIONS = {
 
 // ─── Theme tokens ──────────────────────────────────────────────────────────────
 function makeTokens(theme) {
+  // Bloomberg + modern fintech: near-black canvas, hairline borders, amber
+  // "terminal" chrome (labels, active states) and green/red reserved for P&L.
+  const fonts = {
+    fontMono:"'IBM Plex Mono', ui-monospace, monospace",
+    fontDisplay:"'Inter', system-ui, sans-serif",
+    fontUI:"'Inter', system-ui, sans-serif",
+  };
   if (theme === "light") return {
-    bg:"#f0f2f7", surface:"#ffffff", surfaceAlt:"#e8eaf2", surfaceHov:"#dde0ec",
-    border:"#d0d4e0", borderHov:"#b0b6cc",
-    accent:"#00a87a", accentDim:"rgba(0,168,122,0.12)",
-    red:"#e02040", redDim:"rgba(224,32,64,0.10)",
-    yellow:"#c9960a", yellowDim:"rgba(201,150,10,0.12)",
-    blue:"#3a6fd4", blueDim:"rgba(58,111,212,0.10)",
-    white:"#1a1f2e", textPrimary:"#1e2433", textSec:"#4a5268", textMuted:"#7a8299",
-    fontMono:"'DM Mono', monospace", fontDisplay:"'Syne', sans-serif", fontUI:"'Inter', sans-serif",
+    bg:"#eef0f4", surface:"#ffffff", surfaceAlt:"#f4f5f8", surfaceHov:"#e8eaf0",
+    border:"#dcdfe7", borderHov:"#b9bfcd",
+    accent:"#00936b", accentDim:"rgba(0,147,107,0.10)",
+    red:"#d92d4b", redDim:"rgba(217,45,75,0.09)",
+    yellow:"#b8860b", yellowDim:"rgba(184,134,11,0.12)",
+    amber:"#c26a00", amberDim:"rgba(194,106,0,0.10)",
+    blue:"#2f66cc", blueDim:"rgba(47,102,204,0.10)",
+    white:"#141a28", textPrimary:"#141a28", textSec:"#4b5468", textMuted:"#8089a0",
+    ...fonts,
   };
   return {
-    bg:"#07080c", surface:"#0d0f16", surfaceAlt:"#11141d", surfaceHov:"#151926",
-    border:"#1a1f2e", borderHov:"#252c3f",
-    accent:"#00c896", accentDim:"rgba(0,200,150,0.10)",
-    red:"#f04060", redDim:"rgba(240,64,96,0.10)",
+    bg:"#050608", surface:"#0b0d11", surfaceAlt:"#10131a", surfaceHov:"#161a23",
+    border:"#1b2029", borderHov:"#2a3140",
+    accent:"#19d39a", accentDim:"rgba(25,211,154,0.10)",
+    red:"#ff4d6a", redDim:"rgba(255,77,106,0.10)",
     yellow:"#e8b320", yellowDim:"rgba(232,179,32,0.12)",
+    amber:"#ffa31a", amberDim:"rgba(255,163,26,0.10)",
     blue:"#4f8ef5", blueDim:"rgba(79,142,245,0.10)",
-    white:"#e8edf8", textPrimary:"#e2e7f5", textSec:"#8a95b0", textMuted:"#505870",
-    fontMono:"'DM Mono', monospace", fontDisplay:"'Syne', sans-serif", fontUI:"'Inter', sans-serif",
+    white:"#eef2fb", textPrimary:"#e6eaf4", textSec:"#8a94ad", textMuted:"#566077",
+    ...fonts,
   };
 }
 
 function makeStyle(G) { return `
-  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Inter:wght@400;500;600;700;800;900&family=Syne:wght@400;500;600;700;800&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700;800;900&display=swap');
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
   html,body{background:${G.bg};color:${G.textPrimary};font-family:${G.fontUI};min-height:100vh;transition:background 0.3s,color 0.3s}
   ::-webkit-scrollbar{width:3px;height:3px}
@@ -202,12 +229,30 @@ function makeStyle(G) { return `
   .blink{animation:blink 2.5s ease infinite}
   .rh:hover{background:${G.surfaceHov}!important}
   .pill:hover{border-color:${G.borderHov}!important;color:${G.textPrimary}!important}
-  .nav-desktop{display:flex}
-  .nav-mobile{display:none}
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+  .tabs-scroll{display:flex;overflow-x:auto;scrollbar-width:none}
+  .tabs-scroll::-webkit-scrollbar{display:none}
+  .page-pad{padding:18px 24px 48px}
+  .px-page{padding-left:24px;padding-right:24px}
+  .kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  .hero-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .split-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .hide-sm{display:inline}
+  @media(max-width:900px){ .kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))} }
   @media(max-width:640px){
-    .nav-desktop{display:none!important}
-    .nav-mobile{display:flex!important}
+    .page-pad{padding:14px 14px 40px}
+    .px-page{padding-left:14px;padding-right:14px}
+    .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .hero-grid{gap:8px}
+    .split-2{grid-template-columns:1fr}
+    .hide-sm{display:none}
+    .tabs-scroll button{padding:11px 9px!important;font-size:12px!important}
   }
+  @keyframes drawerIn{from{transform:translateX(100%)}to{transform:translateX(0)}}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  .drawer{animation:drawerIn 0.26s cubic-bezier(0.16,1,0.3,1) forwards}
+  .scrim{animation:fadeIn 0.2s ease forwards}
+  .menu-pop{animation:dropDown 0.16s ease forwards}
   .mob-dropdown{animation:dropDown 0.18s ease forwards;position:absolute;top:calc(100% + 6px);right:0;min-width:160px;background:${G.surfaceAlt};border:1px solid ${G.borderHov};border-radius:10px;overflow:hidden;box-shadow:0 10px 36px rgba(0,0,0,0.6);z-index:200}
   .mob-dropdown button{width:100%;display:block;text-align:left;padding:11px 16px;background:transparent;border:none;border-bottom:1px solid ${G.border};color:${G.textSec};font-size:12px;font-family:${G.fontMono};cursor:pointer;transition:background 0.12s,color 0.12s}
   .mob-dropdown button:last-child{border-bottom:none}
@@ -216,120 +261,264 @@ function makeStyle(G) { return `
   .settings-panel{animation:settingsIn 0.22s cubic-bezier(0.16,1,0.3,1) forwards}
 `; }
 
-// ─── Settings Panel Component ──────────────────────────────────────────────────
-function SettingsPanel({ onClose, G }) {
-  const { theme, lang, setTheme, setLang, T } = useContext(SettingsCtx);
+// ─── Chrome: icons, dropdown, avatar, profile drawer ───────────────────────────
+const ICON_PATHS = {
+  user:    "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c0-3.3 3.6-6 8-6s8 2.7 8 6",
+  wallet:  "M3 7h15a3 3 0 0 1 3 3v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7zm0 0V6a2 2 0 0 1 2-2h11M16 14h2",
+  card:    "M3 6h18v12H3zM3 10h18",
+  bell:    "M6 17V11a6 6 0 1 1 12 0v6l2 2H4l2-2zM10 21h4",
+  shield:  "M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z",
+  help:    "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17v.01",
+  logout:  "M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M15 8l4 4-4 4M19 12H9",
+  chevR:   "M9 6l6 6-6 6",
+  chevD:   "M6 9l6 6 6-6",
+  close:   "M6 6l12 12M18 6L6 18",
+  check:   "M5 12.5l4.5 4.5L19 7.5",
+  cal:     "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  camera:  "M4 8h3l2-2h6l2 2h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z",
+};
+function Icon({ name, size=16, color="currentColor", stroke=1.8 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink:0, display:"block" }}>
+      <path d={ICON_PATHS[name]}/>
+    </svg>
+  );
+}
+
+const AVATAR_KEY = "pulsex_avatar";
+function loadAvatar() { try { return localStorage.getItem(AVATAR_KEY) || ""; } catch { return ""; } }
+function saveAvatar(v) { try { v ? localStorage.setItem(AVATAR_KEY, v) : localStorage.removeItem(AVATAR_KEY); } catch {} }
+
+// Circular profile photo (social-network style). Falls back to initials.
+function Avatar({ src, size=34, initials="TR", ring=false }) {
+  return (
+    <div style={{
+      width:size, height:size, borderRadius:"50%", flexShrink:0, overflow:"hidden",
+      background: src ? G.surfaceAlt : `linear-gradient(135deg, ${G.amber}, ${G.red})`,
+      display:"flex", alignItems:"center", justifyContent:"center",
+      boxShadow: ring ? `0 0 0 2px ${G.bg}, 0 0 0 3.5px ${G.amber}` : `0 0 0 1px ${G.borderHov}`,
+      color:"#0b0d11", fontWeight:800, fontSize:size*0.38, fontFamily:G.fontUI, letterSpacing:"-0.02em",
+    }}>
+      {src ? <img src={src} alt="" style={{ width:"100%", height:"100%", objectFit:"cover", display:"block" }}/> : initials}
+    </div>
+  );
+}
+
+// Generic dropdown used by the account switcher and the period bar.
+function Dropdown({ value, options, onChange, label, icon, align="left", minWidth=0, disabled=false, tone="default" }) {
+  const [open, setOpen] = useState(false);
   const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const h = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const k = e => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", h);
+    document.addEventListener("touchstart", h, { passive:true });
+    document.addEventListener("keydown", k);
+    return () => { document.removeEventListener("mousedown", h); document.removeEventListener("touchstart", h); document.removeEventListener("keydown", k); };
+  }, [open]);
+  const cur = options.find(o => o.id === value) || options[0];
+  return (
+    <div ref={ref} style={{ position:"relative", minWidth, flex:"0 1 auto" }}>
+      <button disabled={disabled} onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open}
+        style={{
+          width:"100%", display:"flex", alignItems:"center", gap:8, padding:"7px 10px",
+          background: open ? G.surfaceHov : G.surfaceAlt, border:`1px solid ${open ? G.borderHov : G.border}`,
+          borderRadius:8, cursor:disabled?"default":"pointer", color:G.textPrimary, transition:"all 0.15s", textAlign:"left",
+          opacity:disabled?0.55:1,
+        }}>
+        {icon && <span style={{ color:tone==="amber"?G.amber:G.textSec, display:"flex" }}>{icon}</span>}
+        <span style={{ display:"flex", flexDirection:"column", minWidth:0, flex:1 }}>
+          {label && <span style={{ fontSize:8, letterSpacing:"0.14em", textTransform:"uppercase", color:G.textMuted, fontFamily:G.fontMono, lineHeight:1, marginBottom:3 }}>{label}</span>}
+          <span style={{ fontSize:12, fontWeight:600, fontFamily:G.fontUI, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", lineHeight:1.1 }}>{cur ? cur.label : "—"}</span>
+        </span>
+        {!disabled && <span style={{ color:G.textMuted, display:"flex", transform:open?"rotate(180deg)":"none", transition:"transform 0.15s" }}><Icon name="chevD" size={13}/></span>}
+      </button>
+      {open && (
+        <div className="menu-pop" role="listbox" style={{
+          position:"absolute", top:"calc(100% + 6px)", [align]:0, minWidth:"100%", maxHeight:300, overflowY:"auto",
+          background:G.surfaceAlt, border:`1px solid ${G.borderHov}`, borderRadius:10, zIndex:200,
+          boxShadow:"0 14px 40px rgba(0,0,0,0.55)", padding:4,
+        }}>
+          {options.map(o => {
+            const sel = o.id === value;
+            return (
+              <button key={o.id} role="option" aria-selected={sel} onClick={() => { onChange(o.id); setOpen(false); }}
+                style={{
+                  width:"100%", display:"flex", alignItems:"center", gap:10, padding:"9px 10px", borderRadius:7, border:"none",
+                  background: sel ? G.amberDim : "transparent", color: sel ? G.amber : G.textSec, cursor:"pointer",
+                  fontSize:12, fontFamily:G.fontUI, fontWeight: sel ? 600 : 500, whiteSpace:"nowrap", textAlign:"left",
+                }}
+                onMouseEnter={e => { if (!sel) e.currentTarget.style.background = G.surfaceHov; }}
+                onMouseLeave={e => { if (!sel) e.currentTarget.style.background = "transparent"; }}>
+                <span style={{ flex:1 }}>
+                  {o.label}
+                  {o.sub && <span style={{ display:"block", fontSize:10, fontWeight:400, color:G.textMuted, marginTop:1 }}>{o.sub}</span>}
+                </span>
+                {sel && <Icon name="check" size={13}/>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Profile drawer (side panel). Settings live here; the rest is mock. ───────
+function ProfileDrawer({ onClose, avatar, setAvatar }) {
+  const { theme, lang, setTheme, setLang, T } = useContext(SettingsCtx);
+  const fileRef = useRef(null);
 
   useEffect(() => {
-    const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) onClose(); };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    const k = e => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", k);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", k); document.body.style.overflow = prev; };
   }, [onClose]);
 
-  const panelBg = theme === "light"
-    ? "rgba(255,255,255,0.88)"
-    : "rgba(13,15,22,0.82)";
+  function onPickFile(e) {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const S = 192, c = document.createElement("canvas");
+        c.width = S; c.height = S;
+        const ctx = c.getContext("2d");
+        const m = Math.min(img.width, img.height);
+        ctx.drawImage(img, (img.width-m)/2, (img.height-m)/2, m, m, 0, 0, S, S);
+        setAvatar(c.toDataURL("image/jpeg", 0.85));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(f);
+    e.target.value = "";
+  }
 
-  const sectionLabel = {
-    fontSize: 8, fontFamily: G.fontDisplay, letterSpacing: "0.18em",
-    textTransform: "uppercase", color: G.textSec, marginBottom: 10,
-    paddingBottom: 6, borderBottom: `1px solid ${G.border}`,
-  };
+  const label = { fontSize:9, fontFamily:G.fontMono, letterSpacing:"0.16em", textTransform:"uppercase", color:G.textMuted, margin:"0 0 10px" };
+  const seg = (active, col) => ({
+    flex:1, display:"flex", alignItems:"center", justifyContent:"center", gap:6, border:"none", borderRadius:7, padding:"9px 6px", cursor:"pointer",
+    background: active ? col : "transparent", color: active ? "#0b0d11" : G.textSec, fontSize:12, fontFamily:G.fontUI, fontWeight: active ? 700 : 500, transition:"all 0.18s",
+  });
+  const MOCK = [
+    { icon:"user",   label:"Mi perfil",            sub:"Nombre, bio y datos públicos" },
+    { icon:"wallet", label:"Cuentas de trading",   sub:"Live, Funded y Demo" },
+    { icon:"card",   label:"Suscripción",          sub:"Plan y facturación" },
+    { icon:"bell",   label:"Notificaciones",       sub:"Alertas y resúmenes" },
+    { icon:"shield", label:"Seguridad",            sub:"Contraseña y sesiones" },
+    { icon:"help",   label:"Ayuda y soporte",      sub:"Centro de ayuda" },
+  ];
 
   return (
-    <div ref={ref} className="settings-panel" style={{
-      position:"absolute", top:"calc(100% + 10px)", right:0,
-      width:280, zIndex:300,
-      background: panelBg,
-      backdropFilter: "blur(24px) saturate(180%)",
-      WebkitBackdropFilter: "blur(24px) saturate(180%)",
-      border: `1px solid ${G.borderHov}`,
-      borderRadius: 16,
-      boxShadow: theme === "light"
-        ? "0 8px 40px rgba(0,0,0,0.14), 0 1px 0 rgba(255,255,255,0.8) inset"
-        : "0 8px 40px rgba(0,0,0,0.7), 0 1px 0 rgba(255,255,255,0.04) inset",
-      padding: "18px 16px",
-      overflow: "hidden",
-    }}>
-      {/* Header */}
-      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:18 }}>
-        <span style={{ fontSize:12, fontWeight:700, fontFamily:G.fontDisplay, letterSpacing:"-0.01em", color:G.textPrimary }}>
-          {T("Settings")}
-        </span>
-        <button onClick={onClose} style={{ background:"none", border:"none", color:G.textSec, cursor:"pointer", fontSize:16, lineHeight:1, padding:"2px 4px", borderRadius:4 }}>×</button>
-      </div>
-
-      {/* APPEARANCE */}
-      <div style={{ marginBottom:18 }}>
-        <div style={sectionLabel}>{T("Appearance")}</div>
-        <div style={{ display:"flex", background:G.surfaceAlt, border:`1px solid ${G.border}`, borderRadius:10, padding:3, gap:3 }}>
-          {[
-            { val:"dark",  icon:"🌙", label: T("Dark Mode")  },
-            { val:"light", icon:"☀️", label: T("Light Mode") },
-          ].map(opt => (
-            <button key={opt.val} onClick={() => setTheme(opt.val)} style={{
-              flex:1, display:"flex", alignItems:"center", justifyContent:"center", gap:6,
-              background: theme === opt.val ? G.accent : "transparent",
-              border: "none",
-              borderRadius: 8, padding:"8px 6px", cursor:"pointer",
-              color: theme === opt.val ? (opt.val==="light"?"#fff":G.bg) : G.textSec,
-              fontSize:11, fontFamily:G.fontUI, fontWeight: theme===opt.val ? 600 : 400,
-              transition:"all 0.2s",
-            }}>
-              <span style={{ fontSize:13 }}>{opt.icon}</span>
-              <span>{opt.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* LANGUAGE */}
-      <div style={{ marginBottom:18 }}>
-        <div style={sectionLabel}>{T("Language")}</div>
-        <div style={{ display:"flex", background:G.surfaceAlt, border:`1px solid ${G.border}`, borderRadius:10, padding:3, gap:3 }}>
-          {[
-            { val:"es", flag:"🇪🇸", label:"Español" },
-            { val:"en", flag:"🇺🇸", label:"English" },
-          ].map(opt => (
-            <button key={opt.val} onClick={() => setLang(opt.val)} style={{
-              flex:1, display:"flex", alignItems:"center", justifyContent:"center", gap:6,
-              background: lang === opt.val ? G.blue : "transparent",
-              border:"none", borderRadius:8, padding:"8px 6px", cursor:"pointer",
-              color: lang === opt.val ? "#fff" : G.textSec,
-              fontSize:11, fontFamily:G.fontUI, fontWeight: lang===opt.val ? 600 : 400,
-              transition:"all 0.2s",
-            }}>
-              <span style={{ fontSize:14 }}>{opt.flag}</span>
-              <span>{opt.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* BACKEND */}
-      <div>
-        <div style={sectionLabel}>{T("Backend")}</div>
-        <div style={{
-          display:"flex", alignItems:"center", justifyContent:"space-between",
-          background:G.surfaceAlt, border:`1px solid ${G.border}`, borderRadius:10, padding:"11px 14px",
-        }}>
-          <div style={{ display:"flex", alignItems:"center", gap:9 }}>
-            <div style={{ width:8, height:8, borderRadius:"50%", background:USE_SUPABASE?G.accent:G.yellow, boxShadow:`0 0 6px ${USE_SUPABASE?G.accent:G.yellow}` }}/>
-            <span style={{ fontSize:12, fontFamily:G.fontMono, color:G.textPrimary, fontWeight:500 }}>
-              {USE_SUPABASE ? "Supabase" : "Demo"}
-            </span>
+    <div style={{ position:"fixed", inset:0, zIndex:500 }}>
+      <div className="scrim" onClick={onClose} style={{ position:"absolute", inset:0, background:"rgba(0,0,0,0.6)", backdropFilter:"blur(2px)", WebkitBackdropFilter:"blur(2px)" }}/>
+      <aside className="drawer" role="dialog" aria-label="Perfil" style={{
+        position:"absolute", top:0, right:0, bottom:0, width:"min(380px, 100vw)", background:G.surface,
+        borderLeft:`1px solid ${G.borderHov}`, display:"flex", flexDirection:"column", boxShadow:"-24px 0 60px rgba(0,0,0,0.5)",
+      }}>
+        {/* Header */}
+        <div style={{ padding:"18px 20px 16px", borderBottom:`1px solid ${G.border}`, position:"relative" }}>
+          <div style={{ position:"absolute", top:0, left:0, right:0, height:2, background:`linear-gradient(90deg, ${G.amber}, transparent 70%)` }}/>
+          <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:16 }}>
+            <span style={{ fontSize:9, fontFamily:G.fontMono, letterSpacing:"0.18em", textTransform:"uppercase", color:G.amber }}>{T("Perfil")}</span>
+            <button onClick={onClose} aria-label="Cerrar" style={{ background:G.surfaceAlt, border:`1px solid ${G.border}`, color:G.textSec, borderRadius:8, width:30, height:30, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center" }}><Icon name="close" size={14}/></button>
           </div>
-          <span style={{
-            fontSize:9, fontFamily:G.fontMono, letterSpacing:"0.08em",
-            color: USE_SUPABASE ? G.accent : G.yellow,
-            background: USE_SUPABASE ? G.accentDim : G.yellowDim,
-            border:`1px solid ${USE_SUPABASE?G.accent:G.yellow}44`,
-            borderRadius:6, padding:"2px 8px",
-          }}>
-            {USE_SUPABASE ? T("Connected") : "LOCAL"}
-          </span>
+          <div style={{ display:"flex", alignItems:"center", gap:14 }}>
+            <button onClick={() => fileRef.current && fileRef.current.click()} aria-label="Cambiar foto" style={{ background:"none", border:"none", padding:0, cursor:"pointer", position:"relative" }}>
+              <Avatar src={avatar} size={64} ring/>
+              <span style={{ position:"absolute", right:-2, bottom:-2, width:22, height:22, borderRadius:"50%", background:G.amber, color:"#0b0d11", display:"flex", alignItems:"center", justifyContent:"center", border:`2px solid ${G.surface}` }}><Icon name="camera" size={11} stroke={2.2}/></span>
+            </button>
+            <input ref={fileRef} type="file" accept="image/*" onChange={onPickFile} style={{ display:"none" }}/>
+            <div style={{ minWidth:0 }}>
+              <div style={{ fontSize:17, fontWeight:700, letterSpacing:"-0.02em", color:G.textPrimary }}>Trader</div>
+              <div style={{ fontSize:11, color:G.textSec, fontFamily:G.fontMono, marginTop:2 }}>@pulsex.trader</div>
+              {avatar && <button onClick={() => setAvatar("")} style={{ background:"none", border:"none", color:G.textMuted, fontSize:10, cursor:"pointer", padding:0, marginTop:6, textDecoration:"underline" }}>{T("Quitar foto")}</button>}
+            </div>
+          </div>
         </div>
+
+        {/* Body */}
+        <div style={{ flex:1, overflowY:"auto", padding:"18px 20px 8px" }}>
+          {/* Mock options */}
+          <div style={{ marginBottom:26 }}>
+            <div style={label}>{T("Cuenta")}</div>
+            <div style={{ background:G.surfaceAlt, border:`1px solid ${G.border}`, borderRadius:12, overflow:"hidden" }}>
+              {MOCK.map((m, i) => (
+                <div key={m.label} style={{ display:"flex", alignItems:"center", gap:12, padding:"12px 14px", borderBottom: i < MOCK.length-1 ? `1px solid ${G.border}` : "none", opacity:0.9 }}>
+                  <span style={{ width:30, height:30, borderRadius:8, background:G.bg, border:`1px solid ${G.border}`, color:G.textSec, display:"flex", alignItems:"center", justifyContent:"center" }}><Icon name={m.icon} size={15}/></span>
+                  <span style={{ flex:1, minWidth:0 }}>
+                    <span style={{ display:"block", fontSize:13, fontWeight:600, color:G.textPrimary }}>{m.label}</span>
+                    <span style={{ display:"block", fontSize:10.5, color:G.textMuted, marginTop:1 }}>{m.sub}</span>
+                  </span>
+                  <span style={{ fontSize:8, fontFamily:G.fontMono, letterSpacing:"0.1em", color:G.textMuted, border:`1px solid ${G.border}`, borderRadius:4, padding:"2px 5px" }}>SOON</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Settings (previously the gear panel) */}
+          <div style={{ marginBottom:20 }}>
+            <div style={label}>{T("Settings")}</div>
+
+            <div style={{ fontSize:11, color:G.textSec, marginBottom:7, fontWeight:500 }}>{T("Appearance")}</div>
+            <div style={{ display:"flex", background:G.bg, border:`1px solid ${G.border}`, borderRadius:10, padding:3, gap:3, marginBottom:16 }}>
+              {[{ val:"dark", icon:"🌙", label:T("Dark Mode") },{ val:"light", icon:"☀️", label:T("Light Mode") }].map(o => (
+                <button key={o.val} onClick={() => setTheme(o.val)} style={seg(theme===o.val, G.amber)}><span style={{ fontSize:13 }}>{o.icon}</span>{o.label}</button>
+              ))}
+            </div>
+
+            <div style={{ fontSize:11, color:G.textSec, marginBottom:7, fontWeight:500 }}>{T("Language")}</div>
+            <div style={{ display:"flex", background:G.bg, border:`1px solid ${G.border}`, borderRadius:10, padding:3, gap:3, marginBottom:16 }}>
+              {[{ val:"es", flag:"🇪🇸", label:"Español" },{ val:"en", flag:"🇺🇸", label:"English" }].map(o => (
+                <button key={o.val} onClick={() => setLang(o.val)} style={seg(lang===o.val, G.amber)}><span style={{ fontSize:14 }}>{o.flag}</span>{o.label}</button>
+              ))}
+            </div>
+
+            <div style={{ fontSize:11, color:G.textSec, marginBottom:7, fontWeight:500 }}>{T("Backend")}</div>
+            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", background:G.bg, border:`1px solid ${G.border}`, borderRadius:10, padding:"11px 14px" }}>
+              <div style={{ display:"flex", alignItems:"center", gap:9 }}>
+                <div style={{ width:8, height:8, borderRadius:"50%", background:USE_SUPABASE?G.accent:G.yellow, boxShadow:`0 0 8px ${USE_SUPABASE?G.accent:G.yellow}` }}/>
+                <span style={{ fontSize:12, fontFamily:G.fontMono, color:G.textPrimary, fontWeight:500 }}>{USE_SUPABASE ? "Supabase" : "Demo"}</span>
+              </div>
+              <span style={{ fontSize:9, fontFamily:G.fontMono, letterSpacing:"0.08em", color:USE_SUPABASE?G.accent:G.yellow, background:USE_SUPABASE?G.accentDim:G.yellowDim, borderRadius:5, padding:"2px 8px" }}>
+                {USE_SUPABASE ? T("Connected") : "LOCAL"}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer (mock) */}
+        <div style={{ padding:"12px 20px 18px", borderTop:`1px solid ${G.border}` }}>
+          <button style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"center", gap:8, background:"transparent", border:`1px solid ${G.border}`, color:G.red, borderRadius:10, padding:"11px", cursor:"default", fontSize:12, fontWeight:600, fontFamily:G.fontUI, opacity:0.85 }}>
+            <Icon name="logout" size={15}/>{T("Cerrar sesión")}
+          </button>
+          <div style={{ textAlign:"center", fontSize:9, color:G.textMuted, fontFamily:G.fontMono, marginTop:10, letterSpacing:"0.08em" }}>PULSEX · v1.0</div>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+// ─── Period bar: timeframe + period dropdowns, with record count below ────────
+function PeriodBar({ tf, setTf, tfPeriod, setTfPeriod, trades, count }) {
+  const { T } = useContext(SettingsCtx);
+  const tfOpts = useMemo(() => mkTfOpts(T), [T]);
+  const periodOpts = useMemo(() => buildPeriodOptions(tf, trades), [tf, trades]);
+  const allTime = tf === "alltime";
+  return (
+    <div style={{ padding:"14px 0 4px" }}>
+      <div style={{ display:"flex", gap:8, alignItems:"stretch" }}>
+        <Dropdown label={T("Período")} value={tf} options={tfOpts} onChange={setTf} minWidth={128} icon={<Icon name="cal" size={15}/>} tone="amber"/>
+        {allTime
+          ? <Dropdown label={T("Rango")} value="all" options={[{ id:"all", label:T("Todo el historial") }]} onChange={()=>{}} disabled minWidth={160}/>
+          : <Dropdown label={tf==="weekly"?T("Semana"):tf==="monthly"?T("Mes"):tf==="quarterly"?T("Trimestre"):T("Año")} value={tfPeriod} options={periodOpts} onChange={setTfPeriod} minWidth={170}/>}
+      </div>
+      <div className="num" style={{ marginTop:10, fontSize:11.5, color:G.textSec, fontFamily:G.fontUI }}>
+        <span style={{ color:G.textPrimary, fontWeight:600, fontFamily:G.fontMono }}>{count}</span>{" "}
+        {count === 1 ? T("trade registrado en este período") : T("trades registrados en este período")}
       </div>
     </div>
   );
@@ -740,15 +929,193 @@ function MentalStateChip({ val, size = "sm" }) {
   );
 }
 
-function KpiCard({ label, val, sub, col, tag }) {
+// ─── Number formatting (finance style) ────────────────────────────────────────
+const fmtMoney1 = v => `${v<0?"-":""}$${Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:1,maximumFractionDigits:1})}`;
+const fmtMoneySigned = v => `${v<0?"-":"+"}$${Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:1,maximumFractionDigits:1})}`;
+const fmtR1 = v => { const n = parseFloat(v); return `${n<0?"-":""}${Math.abs(n).toFixed(1)}r`; };
+const fmtRSigned = v => { const n = parseFloat(v); return `${n<0?"-":"+"}${Math.abs(n).toFixed(2)}r`; };
+const fmtAxis = v => { const a = Math.abs(v); const s = a>=1000 ? `${(a/1000).toFixed(a>=10000?0:1)}k` : `${Math.round(a)}`; return v===0 ? "$0" : `${v<0?"-":""}$${s}`; };
+
+// Terminal-style micro label (uppercase mono, amber when `hot`)
+function MicroLabel({ children, hot=false, style }) {
+  return <span style={{ fontSize:9, letterSpacing:"0.16em", textTransform:"uppercase", fontFamily:G.fontMono, fontWeight:500, color:hot?G.amber:G.textMuted, ...style }}>{children}</span>;
+}
+
+function KpiCard({ label, val, sub, col, tag, children, hot=false }) {
   return (
-    <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:10, padding:"15px 17px", display:"flex", flexDirection:"column", gap:4 }}>
-      <div style={{ display:"flex", justifyContent:"space-between" }}>
-        <span style={{ fontSize:9, color:G.textSec, letterSpacing:"0.13em", textTransform:"uppercase", fontFamily:G.fontDisplay }}>{label}</span>
-        {tag && <span style={{ fontSize:8, background:G.border, color:G.textSec, borderRadius:3, padding:"1px 5px" }}>{tag}</span>}
+    <div style={{ position:"relative", background:G.surface, border:`1px solid ${hot?G.amber+"55":G.border}`, borderRadius:10, padding:"13px 14px 12px", display:"flex", flexDirection:"column", gap:6, minWidth:0, overflow:"hidden" }}>
+      {col && <div style={{ position:"absolute", left:0, top:0, bottom:0, width:2, background:col, opacity:0.7 }}/>}
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:6 }}>
+        <MicroLabel hot={hot}>{label}</MicroLabel>
+        {tag && <span style={{ fontSize:8, fontFamily:G.fontMono, border:`1px solid ${G.border}`, color:G.textMuted, borderRadius:4, padding:"1px 5px", whiteSpace:"nowrap" }}>{tag}</span>}
       </div>
-      <span style={{ fontSize:21, fontWeight:700, color:col||G.textPrimary, fontFamily:G.fontDisplay, lineHeight:1.1 }}>{val}</span>
-      {sub && <span style={{ fontSize:10, color:G.textSec }}>{sub}</span>}
+      {children ?? <span className="num" style={{ fontSize:21, fontWeight:600, color:col||G.textPrimary, fontFamily:G.fontMono, lineHeight:1.1, letterSpacing:"-0.02em", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{val}</span>}
+      {sub && <span style={{ fontSize:10.5, color:G.textSec, fontFamily:G.fontUI }}>{sub}</span>}
+    </div>
+  );
+}
+
+// Big headline stat (Win Rate / Profit)
+function HeroStat({ label, value, col, sub, bar }) {
+  return (
+    <div style={{ position:"relative", background:`linear-gradient(180deg, ${G.surfaceAlt}, ${G.surface})`, border:`1px solid ${G.border}`, borderRadius:12, padding:"16px 16px 14px", overflow:"hidden", minWidth:0 }}>
+      <div style={{ position:"absolute", left:0, right:0, top:0, height:2, background:`linear-gradient(90deg, ${col||G.amber}, transparent 80%)`, opacity:0.9 }}/>
+      <MicroLabel hot>{label}</MicroLabel>
+      <div className="num" style={{ fontFamily:G.fontMono, fontWeight:600, fontSize:"clamp(26px, 6.4vw, 40px)", lineHeight:1.05, letterSpacing:"-0.04em", color:col||G.textPrimary, margin:"10px 0 8px", whiteSpace:"nowrap" }}>{value}</div>
+      <div className="num" style={{ fontFamily:G.fontMono, fontSize:12.5, color:G.textSec, display:"flex", gap:6, flexWrap:"wrap", alignItems:"baseline" }}>{sub}</div>
+      {bar != null && (
+        <div style={{ marginTop:12, height:3, borderRadius:2, background:G.border, overflow:"hidden" }}>
+          <div style={{ width:`${Math.max(0,Math.min(100,bar))}%`, height:"100%", background:col||G.accent, transition:"width 0.5s cubic-bezier(.4,0,.2,1)" }}/>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Best trade of the period — ranked by R (size-independent), shown in r and $
+function BestTradeCard({ trades }) {
+  const { T } = useContext(SettingsCtx);
+  const best = useMemo(() => {
+    const ex = trades.filter(t => t.ejecutado);
+    if (!ex.length) return null;
+    const b = ex.reduce((a, t) => (t.rr > a.rr || (t.rr === a.rr && t.pnl > a.pnl)) ? t : a, ex[0]);
+    return b.rr > 0 ? b : null;
+  }, [trades]);
+  let when = "";
+  if (best) { const d = parseLocalDate(best.date); when = `${d.getDate()} ${MESES_ES[d.getMonth()].slice(0,3)}`; }
+  return (
+    <KpiCard label={T("Best Trade")} hot col={best ? G.accent : undefined}>
+      {best ? (
+        <>
+          <div style={{ display:"flex", alignItems:"baseline", gap:8, flexWrap:"wrap" }}>
+            <span className="num" style={{ fontSize:21, fontWeight:600, color:G.accent, fontFamily:G.fontMono, lineHeight:1.1, letterSpacing:"-0.02em" }}>{fmtRSigned(best.rr)}</span>
+            <span className="num" style={{ fontSize:13, fontWeight:500, color:G.accent, fontFamily:G.fontMono, opacity:0.85 }}>{fmtMoneySigned(best.pnl)}</span>
+          </div>
+          <div style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap" }}>
+            <span style={{ fontSize:9.5, fontFamily:G.fontMono, fontWeight:600, color:G.amber, background:G.amberDim, borderRadius:4, padding:"2px 6px", letterSpacing:"0.04em" }}>{best.pair}</span>
+            <span style={{ fontSize:10.5, color:G.textSec }}>{when}{best.setup ? ` · ${best.setup}` : ""}</span>
+          </div>
+        </>
+      ) : <span style={{ fontSize:21, color:G.textMuted, fontFamily:G.fontMono }}>—</span>}
+    </KpiCard>
+  );
+}
+
+// ─── Equity curve with a simple interactive tooltip ───────────────────────────
+function niceStep(raw) {
+  const mag = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+  const n = raw / mag;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * mag;
+}
+function EquityCurve({ trades, H=230 }) {
+  const wrapRef = useRef(null);
+  const [W, setW] = useState(640);
+  const [hi, setHi] = useState(null);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const measure = () => setW(Math.max(240, Math.round(el.clientWidth)));
+    measure();
+    if (typeof ResizeObserver === "undefined") { window.addEventListener("resize", measure); return () => window.removeEventListener("resize", measure); }
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const pts = useMemo(() => {
+    const exec = [...trades.filter(t => t.ejecutado)].sort((a,b) => parseLocalDate(a.date) - parseLocalDate(b.date) || (a.hora||"").localeCompare(b.hora||""));
+    let eq = 0, eqR = 0;
+    const arr = [{ n:0, eq:0, eqR:0, start:true }];
+    exec.forEach((t, i) => { eq += t.pnl; eqR += t.rr; arr.push({ n:i+1, eq, eqR, pnl:t.pnl, rr:t.rr, pair:t.pair, date:t.date, hora:t.hora }); });
+    return arr;
+  }, [trades]);
+
+  const has = pts.length >= 2;
+  const padL = 46, padR = 14, padT = 14, padB = 24;
+  const pw = W - padL - padR, ph = H - padT - padB;
+  const vals = pts.map(p => p.eq);
+  const mn0 = Math.min(...vals, 0), mx0 = Math.max(...vals, 0);
+  const step = niceStep((mx0 - mn0 || 1) / 4);
+  const yMin = Math.floor(mn0 / step) * step, yMax = Math.ceil(mx0 / step) * step || step;
+  const ticks = []; for (let v = yMin; v <= yMax + step*0.001; v += step) ticks.push(Math.round(v*1e6)/1e6);
+  const X = i => padL + (pts.length === 1 ? 0 : (i/(pts.length-1)) * pw);
+  const Y = v => padT + (1 - (v - yMin)/((yMax - yMin) || 1)) * ph;
+  const final = pts[pts.length-1].eq;
+  const col = final >= 0 ? G.accent : G.red;
+  const line = pts.map((p,i) => `${i?"L":"M"}${X(i).toFixed(1)},${Y(p.eq).toFixed(1)}`).join(" ");
+  const area = `${line} L${X(pts.length-1).toFixed(1)},${(padT+ph).toFixed(1)} L${X(0).toFixed(1)},${(padT+ph).toFixed(1)} Z`;
+
+  function pick(e) {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const i = Math.round(((x - padL) / (pw || 1)) * (pts.length - 1));
+    setHi(Math.max(0, Math.min(pts.length - 1, i)));
+  }
+
+  const active = hi != null ? pts[hi] : null;
+  const TIP_W = 176;
+  let tipLeft = 0;
+  if (active) { const ax = X(hi); tipLeft = ax + 14 + TIP_W > W - 4 ? ax - 14 - TIP_W : ax + 14; tipLeft = Math.max(4, tipLeft); }
+  const dateLbl = d => { const x = parseLocalDate(d); return `${x.getDate()} ${MESES_ES[x.getMonth()].slice(0,3)}`; };
+  const first = pts[1], last = pts[pts.length-1];
+
+  return (
+    <div ref={wrapRef} style={{ position:"relative", width:"100%", userSelect:"none" }}>
+      {!has ? (
+        <div style={{ color:G.textMuted, fontSize:11, padding:"46px 0", textAlign:"center", fontFamily:G.fontMono }}>Sin datos</div>
+      ) : (
+        <>
+          <svg width={W} height={H} role="img" aria-label="Equity curve" style={{ display:"block", touchAction:"pan-y", cursor:"crosshair", overflow:"visible" }}
+            onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setHi(null)}>
+            <defs>
+              <linearGradient id="eqFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={col} stopOpacity="0.26"/>
+                <stop offset="100%" stopColor={col} stopOpacity="0"/>
+              </linearGradient>
+            </defs>
+            {ticks.map(t => (
+              <g key={t}>
+                <line x1={padL} x2={W-padR} y1={Y(t)} y2={Y(t)} stroke={t===0?G.borderHov:G.border} strokeWidth="1" strokeDasharray={t===0?"0":"2 4"} opacity={t===0?1:0.9}/>
+                <text x={padL-8} y={Y(t)+3} textAnchor="end" fontSize="9" fill={t===0?G.textSec:G.textMuted} fontFamily="'IBM Plex Mono', monospace">{fmtAxis(t)}</text>
+              </g>
+            ))}
+            <path d={area} fill="url(#eqFill)"/>
+            <path d={line} fill="none" stroke={col} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"/>
+            <text x={padL} y={H-6} fontSize="9" fill={G.textMuted} fontFamily="'IBM Plex Mono', monospace">{dateLbl(first.date)}</text>
+            <text x={W-padR} y={H-6} textAnchor="end" fontSize="9" fill={G.textMuted} fontFamily="'IBM Plex Mono', monospace">{dateLbl(last.date)}</text>
+            {hi == null && <circle cx={X(pts.length-1)} cy={Y(final)} r="4" fill={col} stroke={G.surface} strokeWidth="2"/>}
+            {active && (
+              <g pointerEvents="none">
+                <line x1={X(hi)} x2={X(hi)} y1={padT} y2={padT+ph} stroke={G.textSec} strokeWidth="1" strokeDasharray="3 3" opacity="0.7"/>
+                <line x1={padL} x2={W-padR} y1={Y(active.eq)} y2={Y(active.eq)} stroke={G.textSec} strokeWidth="1" strokeDasharray="3 3" opacity="0.25"/>
+                <circle cx={X(hi)} cy={Y(active.eq)} r="9" fill={col} opacity="0.18"/>
+                <circle cx={X(hi)} cy={Y(active.eq)} r="4.5" fill={col} stroke={G.surface} strokeWidth="2"/>
+              </g>
+            )}
+          </svg>
+          {active && (
+            <div style={{ position:"absolute", top:8, left:tipLeft, width:TIP_W, pointerEvents:"none", zIndex:5, background:G.surfaceAlt, border:`1px solid ${G.borderHov}`, borderRadius:9, padding:"9px 11px", boxShadow:"0 10px 30px rgba(0,0,0,0.5)" }}>
+              {active.start ? (
+                <div style={{ fontSize:10, fontFamily:G.fontMono, color:G.textSec, letterSpacing:"0.08em", textTransform:"uppercase" }}>Inicio del período</div>
+              ) : (
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:8, marginBottom:7 }}>
+                  <span style={{ fontSize:9.5, fontFamily:G.fontMono, fontWeight:600, color:G.amber, background:G.amberDim, borderRadius:4, padding:"1px 6px" }}>{active.pair}</span>
+                  <span style={{ fontSize:9.5, fontFamily:G.fontMono, color:G.textMuted }}>#{active.n} · {dateLbl(active.date)}</span>
+                </div>
+              )}
+              <div className="num" style={{ fontFamily:G.fontMono, fontSize:16, fontWeight:600, color:pColor(active.eq), letterSpacing:"-0.02em" }}>{fmtMoney1(active.eq)}</div>
+              <div className="num" style={{ fontFamily:G.fontMono, fontSize:10.5, color:G.textSec, marginBottom:active.start?0:7 }}>{fmtR1(active.eqR)} <span style={{ color:G.textMuted }}>equity</span></div>
+              {!active.start && (
+                <div style={{ display:"flex", justifyContent:"space-between", borderTop:`1px solid ${G.border}`, paddingTop:6 }}>
+                  <span style={{ fontSize:9, fontFamily:G.fontMono, color:G.textMuted, letterSpacing:"0.1em", textTransform:"uppercase" }}>Trade</span>
+                  <span className="num" style={{ fontFamily:G.fontMono, fontSize:10.5, fontWeight:600, color:pColor(active.pnl) }}>{fmtMoneySigned(active.pnl)} · {fmtRSigned(active.rr)}</span>
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -991,7 +1358,7 @@ function ValidityDots({ n }) {
 }
 
 function SectionHeader({ title }) {
-  return <div style={{ fontSize:9, color:G.textSec, letterSpacing:"0.14em", textTransform:"uppercase", marginBottom:12, fontFamily:G.fontDisplay }}>{title}</div>;
+  return <div style={{ fontSize:9, color:G.textMuted, letterSpacing:"0.16em", textTransform:"uppercase", marginBottom:12, fontFamily:G.fontMono, fontWeight:500 }}>{title}</div>;
 }
 
 function TFSelector({ value, onChange, options }) {
@@ -1230,7 +1597,8 @@ function TradingCalendar({ trades, viewYear: extYear, viewMonth: extMonth, onMon
   );
 }
 
-function OverviewSection({ trades, analTf, analPeriod }) {
+function OverviewSection({ trades, tf: analTf, period: analPeriod }) {
+  const { T: Tr } = useContext(SettingsCtx);
   const [chartType, setChartType] = useState("bar");
   const [unit, setUnit] = useState("R");
   const { theme } = useContext(SettingsCtx);
@@ -1238,6 +1606,33 @@ function OverviewSection({ trades, analTf, analPeriod }) {
 
   const buckets = useMemo(() => {
     const exec = trades.filter(t => t.ejecutado);
+    // WEEKLY → one bucket per day (Mon–Sun)
+    if (analTf === "weekly") {
+      if (!analPeriod) return [];
+      const [py, pm, pd] = analPeriod.split("-").map(Number);
+      return [0,1,2,3,4,5,6].map(i => {
+        const day = new Date(py, pm - 1, pd + i);
+        const ts = exec.filter(t => { try { const d=parseLocalDate(t.date); return d.getTime()===day.getTime(); } catch(e){ return false; } });
+        return { label: DIAS_SHORT[day.getDay()], r: ts.reduce((s,t)=>s+t.rr,0), pnl: ts.reduce((s,t)=>s+t.pnl,0), count: ts.length };
+      });
+    }
+    // MONTHLY → one bucket per calendar week (Mon-start) inside the month
+    if (analTf === "monthly") {
+      if (!analPeriod) return [];
+      const [year, mo] = analPeriod.split("-").map(Number);
+      if (isNaN(year) || isNaN(mo)) return [];
+      const daysIn = new Date(year, mo + 1, 0).getDate();
+      const out = [];
+      let startDay = 1;
+      while (startDay <= daysIn) {
+        const dow = new Date(year, mo, startDay).getDay();               // 0=Sun
+        const endDay = Math.min(daysIn, startDay + (dow === 0 ? 0 : 7 - dow)); // through Sunday
+        const ts = exec.filter(t => { try { const d=parseLocalDate(t.date); return d.getFullYear()===year && d.getMonth()===mo && d.getDate()>=startDay && d.getDate()<=endDay; } catch(e){ return false; } });
+        out.push({ label: startDay===endDay ? `${startDay}` : `${startDay}–${endDay}`, r: ts.reduce((s,t)=>s+t.rr,0), pnl: ts.reduce((s,t)=>s+t.pnl,0), count: ts.length });
+        startDay = endDay + 1;
+      }
+      return out;
+    }
     // QUARTERLY
     if (analTf === "quarterly") {
       if (!analPeriod || !analPeriod.includes("-Q")) return [];
@@ -1469,13 +1864,13 @@ function OverviewSection({ trades, analTf, analPeriod }) {
   const noData = !buckets.length || buckets.every(b=>b.count===0);
 
   return(
-    <div style={{marginBottom:32}}>
-      <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:20}}>
-        <div style={{width:3,height:18,background:`linear-gradient(180deg,${G.accent},${G.blue})`,borderRadius:2}}/>
-        <span style={{fontSize:13,fontWeight:700,fontFamily:G.fontDisplay,letterSpacing:"-0.01em"}}>Overview</span>
+    <div style={{marginBottom:14}}>
+      <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12}}>
+        <div style={{width:3,height:14,background:G.amber,borderRadius:2}}/>
+        <MicroLabel hot>{Tr("Rendimiento por período")}</MicroLabel>
         <div style={{flex:1,height:1,background:G.border,marginLeft:4}}/>
       </div>
-      <div style={{background:G.surface,border:`1px solid ${G.border}`,borderRadius:12,padding:20}}>
+      <div style={{background:G.surface,border:`1px solid ${G.border}`,borderRadius:12,padding:"16px 14px"}}>
         {/* Controls */}
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:20,flexWrap:"wrap",gap:10}}>
           <div style={{display:"flex",background:G.surfaceAlt,border:`1px solid ${G.border}`,borderRadius:8,padding:3,gap:3}}>
@@ -3274,8 +3669,10 @@ export default function App() {
   const [tab,        setTab]       = useState("dashboard");
   const [tf,         setTf]        = useState("monthly");
   const [tfPeriod,   setTfPeriod]  = useState("");
-  const [analTf,     setAnalTf]    = useState("quarterly");
-  const [analPeriod, setAnalPeriod]= useState("");
+  const [account,    setAccount]   = useState(() => loadSettings().account || "main");
+  const [avatar,     setAvatarState] = useState(loadAvatar);
+  const setAvatar = v => { setAvatarState(v); saveAvatar(v); };
+  const [profileOpen, setProfileOpen] = useState(false);
   const [addOpen,    setAddOpen]   = useState(false);
   const [editTrade,  setEditTrade] = useState(null);
   // Contexto del bridge con xPlannation: solo tiene valor cuando el
@@ -3308,7 +3705,6 @@ export default function App() {
   const [toastKey,     setToastKey]     = useState(0);
   const toastTimersRef = useRef([]);
   useEffect(() => () => toastTimersRef.current.forEach(clearTimeout), []); // limpieza si App llegara a desmontarse
-  const [mobNavOpen, setMobNavOpen] = useState(false);
   const [tradesNavDate, setTradesNavDate] = useState(() => { const n=new Date(); return {y:n.getFullYear(),m:n.getMonth()}; });
   const [trendHovered,  setTrendHovered]  = useState(null);
   const [seqOpen,       setSeqOpen]       = useState(false);
@@ -3326,17 +3722,6 @@ export default function App() {
   const [importLoading, setImportLoading] = useState(false);
   const [importMapping, setImportMapping] = useState(null); // { csvHeaders, rows, mapping, saveMapping }
   const [savedMappings, setSavedMappings] = useState(() => { try { return JSON.parse(localStorage.getItem("pulsecore_col_mappings")||"{}"); } catch{ return {}; } });
-  const [settingsOpen, setSettingsOpen] = useState(false);
-
-  // Close mobile nav when clicking outside
-  useEffect(() => {
-    if (!mobNavOpen) return;
-    const handler = (e) => {
-      if (!e.target.closest('.nav-mobile')) setMobNavOpen(false);
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [mobNavOpen]);
 
   // ── Bridge: recibir "trade:open-form" desde xPlannation ────────────────────
   // Un solo listener por vida del componente App (deps: [] — nunca se vuelve
@@ -3401,11 +3786,19 @@ export default function App() {
   }, [addOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const TABS = [
-    {id:"dashboard",label:T("Dashboard")},
-    {id:"trades",   label:T("Trades")},
-    {id:"analisis", label:T("More Stats")},
-    {id:"reportes", label:T("Reportes")},
+    {id:"dashboard", label:T("Overview")},
+    {id:"trades",    label:T("Trades")},
+    {id:"analisis",  label:T("Stats")},
+    {id:"analytics", label:T("Analytics")},
+    {id:"reportes",  label:T("Reportes")},
   ];
+  // Mock accounts — trades are not tagged by account yet, so this is UI-only.
+  const ACCOUNTS = [
+    {id:"main",   label:"Main · Live",   sub:"Cuenta principal"},
+    {id:"funded", label:"Funded",        sub:"Prop firm"},
+    {id:"demo",   label:"Demo",          sub:"Práctica"},
+  ];
+  function changeAccount(id) { setAccount(id); saveSettings({ ...loadSettings(), account:id }); }
 
   // Sincroniza el período seleccionado cuando cambia el timeframe
   // IMPORTANTE: no depende de `trades` directamente para evitar re-fetch loop.
@@ -3420,7 +3813,6 @@ export default function App() {
 
   // Carga inicial de periodo cuando llegan los trades por primera vez
   const tfInitRef   = useRef(false);
-  const analInitRef = useRef(false);
   useEffect(() => {
     if (!trades.length) return;
     if (!tfInitRef.current) {
@@ -3428,17 +3820,7 @@ export default function App() {
       const opts = buildPeriodOptions(tf, trades);
       setTfPeriod(opts.length ? opts[0].id : "");
     }
-    if (!analInitRef.current) {
-      analInitRef.current = true;
-      const opts = buildPeriodOptions(analTf, trades);
-      setAnalPeriod(opts.length ? opts[0].id : "");
-    }
   }, [trades.length]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const opts = buildPeriodOptions(analTf, trades);
-    setAnalPeriod(opts.length ? opts[0].id : "");
-  }, [analTf]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const now = new Date("2026-05-07");
   const latestDate = useMemo(() => { if(!trades.length)return now; return new Date([...trades].sort((a,b)=>new Date(b.date)-new Date(a.date))[0].date); }, [trades]);
@@ -3446,7 +3828,7 @@ export default function App() {
   const currentMonthTrades = useMemo(() => trades.filter(t=>{const[yr,mo]=t.date.split("-").map(Number);return yr===curYr&&(mo-1)===curMon;}), [trades,curYr,curMon]);
   const filteredTrades = useMemo(() => filterByPeriod(trades,tf,tfPeriod), [trades,tf,tfPeriod]);
   const stats          = useMemo(() => calcStats(filteredTrades), [filteredTrades]);
-  const analTrades     = useMemo(() => filterByPeriod(trades,analTf,analPeriod), [trades,analTf,analPeriod]);
+  const analTrades     = filteredTrades; // Stats uses the global period from the top bar
 
   function groupByKey(arr,key,onlyExec=true){const m={};arr.filter(t=>onlyExec?t.ejecutado:true).forEach(t=>{const k=t[key]||"Otro";if(!m[k])m[k]={wins:0,losses:0,total:0,pnl:0,r:0};const r=getResult(t);if(r==="Win")m[k].wins++;else if(r==="Loss")m[k].losses++;m[k].total++;m[k].pnl+=t.pnl;m[k].r+=t.rr;});return Object.entries(m).sort(([,a],[,b])=>b.pnl-a.pnl).map(([label,d])=>({label,...d}));}
 
@@ -3539,7 +3921,7 @@ export default function App() {
     return (
       <div style={{ minHeight:"100vh", background:G.bg, display:"flex", alignItems:"center", justifyContent:"center", flexDirection:"column", gap:16 }}>
         <style>{STYLE}</style>
-        <div style={{ fontFamily:G.fontDisplay, fontWeight:800, fontSize:18, letterSpacing:"-0.03em" }}>PULSE<span style={{ color:G.accent }}>CORE</span></div>
+        <div style={{ fontFamily:G.fontDisplay, fontWeight:800, fontSize:18, letterSpacing:"-0.03em" }}>Pulse<span style={{ color:G.amber }}>X</span></div>
         <div style={{ display:"flex", alignItems:"center", gap:10, color:G.textSec, fontSize:12, fontFamily:G.fontMono }}>
           <div style={{ width:16, height:16, borderRadius:"50%", border:`2px solid ${G.border}`, borderTopColor:G.accent, animation:"spin 0.8s linear infinite" }}/>
           {USE_SUPABASE ? "Conectando a Supabase..." : "Cargando datos..."}
@@ -3553,7 +3935,7 @@ export default function App() {
       <div style={{ minHeight:"100vh", background:G.bg, display:"flex", alignItems:"center", justifyContent:"center", padding:32 }}>
         <style>{STYLE}</style>
         <div style={{ maxWidth:460, textAlign:"center" }}>
-          <div style={{ fontFamily:G.fontDisplay, fontWeight:800, fontSize:18, marginBottom:24 }}>PULSE<span style={{ color:G.accent }}>CORE</span></div>
+          <div style={{ fontFamily:G.fontDisplay, fontWeight:800, fontSize:18, marginBottom:24 }}>Pulse<span style={{ color:G.amber }}>X</span></div>
           <div style={{ background:"rgba(240,64,96,0.10)", border:"1px solid rgba(240,64,96,0.3)", borderRadius:10, padding:24 }}>
             <div style={{ fontSize:14, fontWeight:600, color:G.red, marginBottom:8 }}>Error de conexión a Supabase</div>
             <div style={{ fontSize:11, color:G.textSec, fontFamily:G.fontMono, marginBottom:16 }}>{error}</div>
@@ -3589,140 +3971,91 @@ export default function App() {
         </div>
       )}
 
-      {/* ── HEADER ── */}
-      <header style={{ borderBottom:`1px solid ${G.border}`, padding:"0 22px", display:"flex", alignItems:"center", justifyContent:"space-between", height:50, position:"sticky", top:0, background:G.bg, zIndex:50, transition:"background 0.3s,border-color 0.3s" }}>
-        {/* Logo left */}
-        <div style={{ display:"flex", alignItems:"center", gap:12, flex:"0 0 auto" }}>
-          <div className="blink" style={{ width:6, height:6, borderRadius:"50%", background:USE_SUPABASE ? G.accent : G.yellow }}/>
-          <span style={{ fontFamily:G.fontDisplay, fontWeight:800, fontSize:14, letterSpacing:"-0.03em", color:G.textPrimary }}>PULSE<span style={{ color:G.accent }}>CORE</span></span>
-          {syncing && <span style={{ fontSize:8, color:G.textSec, fontFamily:G.fontMono }}>{T("↻ guardando…")}</span>}
-        </div>
-
-        {/* Center nav area */}
-        <div style={{ flex:1, display:"flex", justifyContent:"center", alignItems:"center", padding:"0 12px" }}>
-          {/* Desktop nav */}
-          <nav className="nav-desktop" style={{ gap:2 }}>
-            {TABS.map(t => (
-              <button key={t.id} onClick={() => setTab(t.id)}
-                style={{
-                  background:tab===t.id?G.surfaceAlt:"none",
-                  border:`1px solid ${tab===t.id?G.border:"transparent"}`,
-                  color:tab===t.id?G.textPrimary:G.textSec,
-                  borderRadius:6, padding:"5px 13px", cursor:"pointer", fontSize:10, fontFamily:G.fontMono, transition:"all 0.15s",
-                  ...(t.id==="reportes"&&tab!=="reportes" ? { color:G.accent } : {}),
-                }}>
-                {t.id==="reportes" ? <span style={{ display:"flex", alignItems:"center", gap:4 }}><span style={{ fontSize:9 }}>✦</span>{t.label}</span> : t.label}
-              </button>
-            ))}
-          </nav>
-          {/* Mobile nav dropdown */}
-          <div className="nav-mobile" style={{ position:"relative", alignItems:"center" }}>
-            <button
-              onClick={() => setMobNavOpen(o => !o)}
-              style={{
-                display:"flex", alignItems:"center", gap:6,
-                background: mobNavOpen ? G.surfaceAlt : "rgba(255,255,255,0.05)",
-                border:`1px solid ${mobNavOpen ? G.borderHov : G.border}`,
-                color: G.textPrimary, borderRadius:7, padding:"5px 11px",
-                cursor:"pointer", fontSize:11, fontFamily:G.fontMono,
-                transition:"all 0.15s", whiteSpace:"nowrap",
-              }}>
-              {TABS.find(t => t.id === tab)?.id === "reportes"
-                ? <span style={{ color:G.accent }}>✦ {TABS.find(t => t.id === tab)?.label}</span>
-                : TABS.find(t => t.id === tab)?.label}
-              <span style={{
-                fontSize:10, color:G.textSec, marginLeft:2,
-                display:"inline-block",
-                transform: mobNavOpen ? "rotate(180deg)" : "rotate(0deg)",
-                transition:"transform 0.18s",
-              }}>▾</span>
-            </button>
-            {mobNavOpen && (
-              <div className="mob-dropdown">
-                {TABS.map(t => (
-                  <button
-                    key={t.id}
-                    className={tab === t.id ? "active" : ""}
-                    onClick={() => { setTab(t.id); setMobNavOpen(false); }}>
-                    {t.id === "reportes"
-                      ? <span style={{ display:"flex", alignItems:"center", gap:5 }}><span style={{ fontSize:9 }}>✦</span>{t.label}</span>
-                      : t.label}
-                    {tab === t.id && <span style={{ float:"right", color:G.accent, fontSize:9 }}>●</span>}
-                  </button>
-                ))}
-              </div>
-            )}
+      {/* ── TOP BAR: PulseX · Account · Profile ── */}
+      <header style={{ position:"sticky", top:0, zIndex:50, background:`${G.bg}f2`, backdropFilter:"blur(14px)", WebkitBackdropFilter:"blur(14px)", borderBottom:`1px solid ${G.border}`, transition:"background 0.3s,border-color 0.3s" }}>
+        <div className="px-page" style={{ maxWidth:1380, margin:"0 auto", height:54, display:"flex", alignItems:"center", gap:10 }}>
+          <div style={{ display:"flex", alignItems:"center", gap:9, flex:"1 1 auto", minWidth:0 }}>
+            <div className="blink" title={USE_SUPABASE ? "Supabase" : "Demo"} style={{ width:6, height:6, borderRadius:"50%", background:USE_SUPABASE ? G.accent : G.yellow, flexShrink:0 }}/>
+            <span style={{ fontFamily:G.fontUI, fontWeight:800, fontSize:18, letterSpacing:"-0.05em", color:G.textPrimary, lineHeight:1 }}>Pulse<span style={{ color:G.amber }}>X</span></span>
+            {syncing && <span className="hide-sm" style={{ fontSize:9, color:G.textSec, fontFamily:G.fontMono }}>{T("↻ guardando…")}</span>}
           </div>
-        </div>
-
-        {/* Settings gear — far right */}
-        <div style={{ flex:"0 0 auto", position:"relative" }}>
-          <button
-            onClick={() => setSettingsOpen(o => !o)}
-            style={{
-              background: settingsOpen ? G.accentDim : "none",
-              border:`1px solid ${settingsOpen ? G.accent+"66" : "transparent"}`,
-              borderRadius:8, width:34, height:34, cursor:"pointer",
-              display:"flex", alignItems:"center", justifyContent:"center",
-              fontSize:16, transition:"all 0.18s",
-              color: G.textSec,
-            }}
-            title={T("Settings")}>
-            ⚙️
+          <Dropdown label={T("Account")} value={account} options={ACCOUNTS} onChange={changeAccount} align="right" minWidth={150}
+            icon={<span style={{ width:7, height:7, borderRadius:"50%", background:account==="demo"?G.yellow:G.accent, display:"block" }}/>}/>
+          <button onClick={() => setProfileOpen(true)} aria-label={T("Perfil")} title={T("Perfil")}
+            style={{ background:"none", border:"none", padding:0, cursor:"pointer", borderRadius:"50%", flexShrink:0, display:"flex" }}>
+            <Avatar src={avatar} size={36} ring={profileOpen}/>
           </button>
-          {settingsOpen && (
-            <SettingsPanel onClose={() => setSettingsOpen(false)} G={G}/>
-          )}
         </div>
       </header>
 
-      <main style={{ padding:"20px 22px", maxWidth:1380, margin:"0 auto" }}>
+      {profileOpen && <ProfileDrawer onClose={() => setProfileOpen(false)} avatar={avatar} setAvatar={setAvatar}/>}
+
+      {/* ── Period + navigation ── */}
+      <div className="px-page" style={{ maxWidth:1380, margin:"0 auto" }}>
+        {(tab === "dashboard" || tab === "analisis") && (
+          <PeriodBar tf={tf} setTf={setTf} tfPeriod={tfPeriod} setTfPeriod={setTfPeriod} trades={trades} count={filteredTrades.length}/>
+        )}
+        <nav className="tabs-scroll" aria-label="Secciones" style={{ marginTop:12, borderBottom:`1px solid ${G.border}`, gap:2 }}>
+          {TABS.map(t => {
+            const on = tab === t.id;
+            return (
+              <button key={t.id} onClick={() => setTab(t.id)} aria-current={on ? "page" : undefined}
+                style={{
+                  background:"none", border:"none", borderBottom:`2px solid ${on ? G.amber : "transparent"}`, marginBottom:-1,
+                  color:on ? G.textPrimary : G.textSec, padding:"11px 14px", cursor:"pointer", fontSize:12.5,
+                  fontFamily:G.fontUI, fontWeight:on ? 700 : 500, letterSpacing:"-0.01em", whiteSpace:"nowrap", transition:"color 0.15s,border-color 0.15s",
+                }}>
+                {t.label}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      <main className="page-pad" style={{ maxWidth:1380, margin:"0 auto" }}>
 
         {/* ══════════ DASHBOARD ════════════════════════════════════════════ */}
         {tab === "dashboard" && (
           <div className="fade-up">
-            <div style={{ marginBottom:20 }}>
-              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:4 }}>
-                <div>
-                  <h1 style={{ fontFamily:G.fontUI, fontSize:22, fontWeight:700, letterSpacing:"-0.03em", marginBottom:2 }}>{T("Dashboard")}</h1>
-                  <p style={{ fontSize:11, color:G.textSec }}>{filteredTrades.length} {T("registros en el período seleccionado")}</p>
-                </div>
-                <div style={{ textAlign:"right", paddingTop:4 }}>
-                  {stats.execCount >= 4 ? (
-                    <>
-                      <div style={{ fontSize:36, fontWeight:800, fontFamily:G.fontUI, color:pColor(stats.totalPnl), lineHeight:1, letterSpacing:"-0.04em" }}>{fmtD(stats.totalPnl)}</div>
-                      <div style={{ fontSize:14, fontFamily:G.fontUI, fontWeight:600, color:pColor(parseFloat(stats.totalR)), letterSpacing:"-0.02em", marginTop:4 }}>{fmtR(stats.totalR)}</div>
-                    </>
-                  ) : (
-                    <div style={{ fontSize:11, color:G.textMuted, fontFamily:G.fontMono, marginTop:6 }}>{T("mín. 4 trades ejecutados")}</div>
-                  )}
-                </div>
-              </div>
-              <div style={{ marginTop:14, marginBottom:10 }}><TFSelector value={tf} onChange={v=>{setTf(v);}} options={TF_OPTS}/></div>
-              <PeriodSelector tf={tf} periodId={tfPeriod} onChange={setTfPeriod} trades={trades}/>
+            {/* Headline stats */}
+            <div className="hero-grid" style={{ marginBottom:10 }}>
+              <HeroStat label={T("Win Rate")} value={`${stats.winRate}%`}
+                col={parseFloat(stats.winRate) >= 50 ? G.accent : G.red} bar={parseFloat(stats.winRate)}
+                sub={<><span style={{ color:G.accent }}>{stats.wins}W</span><span style={{ color:G.textMuted }}>·</span><span style={{ color:G.red }}>{stats.losses}L</span><span style={{ color:G.textMuted }}>·</span><span>{stats.bes}BE</span></>}/>
+              <HeroStat label={T("Profit")}
+                value={stats.execCount >= 4 ? fmtMoney1(stats.totalPnl) : "—"}
+                col={stats.execCount >= 4 ? pColor(stats.totalPnl) : G.textMuted}
+                sub={stats.execCount >= 4
+                  ? <span style={{ color:pColor(parseFloat(stats.totalR)), fontWeight:600 }}>{fmtR1(stats.totalR)}</span>
+                  : <span style={{ fontFamily:G.fontUI, fontSize:11 }}>{T("mín. 4 trades ejecutados")}</span>}/>
             </div>
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(145px,1fr))", gap:10, marginBottom:14 }}>
-              <KpiCard label={T("Win Rate")}     val={`${stats.winRate}%`}  col={G.accent} sub={`${stats.wins}W · ${stats.losses}L · ${stats.bes}BE`}/>
+
+            {/* Secondary KPIs */}
+            <div className="kpi-grid" style={{ marginBottom:14 }}>
               <KpiCard label={T("Profit Factor")} val={stats.profitFactor} col={parseFloat(stats.profitFactor)>=1.5?G.accent:parseFloat(stats.profitFactor)>=1?G.yellow:G.red}/>
               <KpiCard label={T("Exp. Value")}   val={`${stats.expValue}R`} col={parseFloat(stats.expValue)>0?G.accent:G.red} tag={T("por trade")}/>
               <KpiCard label={T("Trades Ejec.")} val={stats.total}          sub={`Exec. Rate ${stats.execRate}%`}/>
+              <BestTradeCard trades={filteredTrades}/>
               <KpiCard label={T("Mejor Racha")}  val={stats.bestStreak>0?`${stats.bestStreak} ${T("trades")}`:"—"}  col={G.accent} sub={T("consecutivos ganadores")}/>
               <KpiCard label={T("Peor Racha")}   val={stats.worstStreak<0?`${Math.abs(stats.worstStreak)} ${T("trades")}`:"—"} col={G.red} sub={T("consecutivos perdedores")}/>
-              <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:10, padding:"15px 17px", display:"flex", flexDirection:"column", gap:6 }}>
-                <span style={{ fontSize:9, color:G.textSec, letterSpacing:"0.13em", textTransform:"uppercase", fontFamily:G.fontDisplay }}>{T("Dominant Emotion")}</span>
-                {dominantEmotion?(<><MentalStateChip val={dominantEmotion.state} size="lg"/><span style={{fontSize:10,color:G.textSec}}>{dominantEmotion.count} de {dominantEmotion.total} {T("trades")}</span></>):<span style={{fontSize:13,color:G.textMuted}}>{T("Sin datos")}</span>}
-              </div>
-              <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:10, padding:"15px 17px", display:"flex", flexDirection:"column", gap:4 }}>
-                <span style={{ fontSize:9, color:G.textSec, letterSpacing:"0.13em", textTransform:"uppercase", fontFamily:G.fontDisplay }}>{T("Max. Drawdown")}</span>
-                <span style={{ fontSize:21, fontWeight:700, fontFamily:G.fontDisplay, color:parseFloat(stats.maxDD)>0?G.red:G.textMuted, lineHeight:1.1 }}>{parseFloat(stats.maxDD)>0?`-$${stats.maxDD}`:"—"}</span>
-                <span style={{ fontSize:10, color:G.textSec }}>{fmtR(-Math.abs(parseFloat(stats.maxDDR)))}</span>
-              </div>
+              <KpiCard label={T("Dominant Emotion")} sub={dominantEmotion ? `${dominantEmotion.count} de ${dominantEmotion.total} ${T("trades")}` : undefined}>
+                {dominantEmotion ? <MentalStateChip val={dominantEmotion.state} size="lg"/> : <span style={{fontSize:13,color:G.textMuted}}>{T("Sin datos")}</span>}
+              </KpiCard>
+              <KpiCard label={T("Max. Drawdown")} val={parseFloat(stats.maxDD)>0?`-$${stats.maxDD}`:"—"} col={parseFloat(stats.maxDD)>0?G.red:G.textMuted} sub={fmtR(-Math.abs(parseFloat(stats.maxDDR)))}/>
             </div>
-            <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:10, padding:18, marginBottom:12 }}>
-              <SectionHeader title={T("Curva de Equity")}/>
-              <Sparkline trades={filteredTrades} H={150}/>
-              <div style={{ display:"flex", justifyContent:"space-between", marginTop:8, fontSize:10, color:G.textSec }}><span>{T("inicio del período")}</span><span style={{color:pColor(stats.totalPnl)}}>{fmtD(stats.totalPnl)} · {fmtR(stats.totalR)}</span></div>
+
+            {/* Equity curve + tooltip */}
+            <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:12, padding:"14px 14px 10px", marginBottom:12 }}>
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", marginBottom:6, gap:8 }}>
+                <MicroLabel hot>{T("Curva de Equity")}</MicroLabel>
+                <span className="num" style={{ fontFamily:G.fontMono, fontSize:12, fontWeight:600, color:pColor(stats.totalPnl) }}>{fmtMoneySigned(stats.totalPnl)} <span style={{ color:G.textMuted, fontWeight:400 }}>·</span> {fmtR1(stats.totalR)}</span>
+              </div>
+              <EquityCurve trades={filteredTrades} H={230}/>
             </div>
+
+            {/* Performance by period (moved from More Stats) */}
+            <OverviewSection trades={filteredTrades} tf={tf} period={tfPeriod}/>
+
             <div style={{ marginBottom:12 }}>{(()=>{
               if(tf==="quarterly"&&tfPeriod){
                 const[yr,qStr]=tfPeriod.split("-Q");
@@ -3742,7 +4075,7 @@ export default function App() {
               else{const sorted=[...filteredTrades].sort((a,b)=>new Date(b.date)-new Date(a.date));const latest=sorted.length?new Date(sorted[0].date):new Date("2026-05-07");seqYear=latest.getFullYear();seqMonth=latest.getMonth();}
               return<ExecSequence trades={filteredTrades} year={seqYear} month={seqMonth}/>;
             })()}</div>
-            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+            <div className="split-2">
               <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:10, padding:18 }}>
                 <SectionHeader title={T("Por Mercado")}/>
                 {!marketStats.length&&<div style={{color:G.textMuted,fontSize:11}}>{T("Sin datos")}</div>}
@@ -3809,7 +4142,7 @@ export default function App() {
                   <button onClick={goToNext} disabled={isCurrentMonth} style={{ background:G.surfaceAlt, border:`1px solid ${G.border}`, color:isCurrentMonth?G.textMuted:G.textSec, borderRadius:6, width:26, height:26, cursor:isCurrentMonth?"default":"pointer", fontSize:13, display:"flex", alignItems:"center", justifyContent:"center", opacity:isCurrentMonth?0.35:1 }}>›</button>
                 </div>
                 {archivedCount > 0 && (
-                  <button onClick={() => { setAnalTf("alltime"); setTab("analisis"); }}
+                  <button onClick={() => { setTf("alltime"); setTab("analisis"); }}
                     style={{ background:`${G.blue}18`, border:`1px solid ${G.blue}44`, color:G.blue, borderRadius:6, padding:"4px 11px", cursor:"pointer", fontSize:9, fontFamily:G.fontMono, display:"flex", alignItems:"center", gap:5 }}>
                     Meses anteriores →
                   </button>
@@ -3819,7 +4152,7 @@ export default function App() {
               {!thisMonthTrades.length && (
                 <div style={{ textAlign:"center", padding:"28px 0", color:G.textMuted, fontSize:12 }}>
                   {T("Sin trades en")} {monthLabel}.{" "}
-                  {archivedCount > 0 && <button onClick={() => { setAnalTf("alltime"); setTab("analisis"); }} style={{ background:"none", border:"none", color:G.blue, cursor:"pointer", fontSize:12, textDecoration:"underline" }}>
+                  {archivedCount > 0 && <button onClick={() => { setTf("alltime"); setTab("analisis"); }} style={{ background:"none", border:"none", color:G.blue, cursor:"pointer", fontSize:12, textDecoration:"underline" }}>
                     {T("Ver meses anteriores en More Stats")}
                   </button>}
                 </div>
@@ -3887,15 +4220,6 @@ export default function App() {
 
           return (
           <div className="fade-up">
-            {/* Header + Period selectors */}
-            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:18 }}>
-              <div><h1 style={{ fontFamily:G.fontUI, fontSize:22, fontWeight:700, letterSpacing:"-0.03em", marginBottom:2 }}>{T("More Stats")}</h1><p style={{ fontSize:11, color:G.textSec }}>{analTrades.length} {T("registros en el período")}</p></div>
-              <TFSelector value={analTf} onChange={v=>{setAnalTf(v);}} options={mkAnalTfOpts(T)}/>
-            </div>
-            <div style={{ marginBottom:24 }}><PeriodSelector tf={analTf} periodId={analPeriod} onChange={setAnalPeriod} trades={trades}/></div>
-
-            {/* ── OVERVIEW ── */}
-            <OverviewSection trades={analTrades} analTf={analTf} analPeriod={analPeriod}/>
 
             {/* ── SECCIÓN 1: Desempeño del Sistema ── */}
             <div style={{ marginBottom:8 }}>
@@ -4754,7 +5078,7 @@ export default function App() {
             </div>
             <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:10, padding:18 }}>
               <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:12 }}>
-                <div style={{ fontSize:9, color:G.textSec, letterSpacing:"0.14em", textTransform:"uppercase", fontFamily:G.fontDisplay }}>{`${analTf==="quarterly"?"Trimestre":analTf==="annual"?"Anual":"All‑Time"}`}</div>
+                <div style={{ fontSize:9, color:G.textSec, letterSpacing:"0.14em", textTransform:"uppercase", fontFamily:G.fontDisplay }}>{mkTfOpts(T).find(o=>o.id===tf)?.label}</div>
                 <div style={{ textAlign:"right" }}>
                   {(()=>{const ex=analTrades.filter(t=>t.ejecutado);const pnl=ex.reduce((s,t)=>s+t.pnl,0);const r=ex.reduce((s,t)=>s+t.rr,0);return(<><div style={{fontSize:14,fontWeight:800,fontFamily:G.fontUI,color:pColor(pnl),lineHeight:1,letterSpacing:"-0.03em"}}>{fmtD(pnl)}</div><div style={{fontSize:11,fontWeight:600,fontFamily:G.fontUI,color:pColor(r),letterSpacing:"-0.02em",marginTop:2}}>{fmtR(r)}</div></>);})()} 
                 </div>
@@ -4802,6 +5126,17 @@ export default function App() {
           </div>
           );
         })()}
+
+        {/* ══════════ ANALYTICS (placeholder) ══════════════════════════════ */}
+        {tab === "analytics" && (
+          <div className="fade-up" style={{ minHeight:320, display:"flex", alignItems:"center", justifyContent:"center" }}>
+            <div style={{ textAlign:"center", maxWidth:340, padding:"40px 20px", border:`1px dashed ${G.borderHov}`, borderRadius:14, background:G.surface }}>
+              <MicroLabel hot>Analytics</MicroLabel>
+              <div style={{ fontSize:16, fontWeight:700, letterSpacing:"-0.02em", margin:"10px 0 6px" }}>{T("Analytics — próximamente")}</div>
+              <div style={{ fontSize:12, color:G.textSec, lineHeight:1.6 }}>Comparación entre períodos, cuentas y setups.</div>
+            </div>
+          </div>
+        )}
 
         {/* ══════════ REPORTES ═════════════════════════════════════════════ */}
         {tab === "reportes" && <ReportesTab trades={trades} setExportModal={setExportModal} setImportModal={setImportModal} importFeedback={importFeedback} setImportFeedback={setImportFeedback}/>}
