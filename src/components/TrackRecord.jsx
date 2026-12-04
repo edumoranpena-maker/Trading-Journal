@@ -43,7 +43,8 @@ export function periodDisplayName(tf, periodId) {
   if (tf === "monthly") {
     const [y, mStr] = id.split("-");
     const m = parseInt(mStr, 10);
-    const month = MONTH_FULL[m - 1] || MONTH_FULL[m] || "";
+    // periodId usa mes 0-based (como Date.getMonth()); no restar 1
+    const month = MONTH_FULL[m] || MONTH_FULL[m - 1] || "";
     return month && y ? `${month} ${y}` : month || id;
   }
   if (tf === "quarterly") {
@@ -154,7 +155,7 @@ function PageHeader({ traderName, title, range, compact }) {
           <div style={{ fontSize:22, letterSpacing:"0.04em", color:C.sub, fontWeight:500, textTransform:"uppercase" }}>{traderName}</div>
           <div style={{ fontSize:compact ? 40 : 56, fontWeight:800, color:C.ink, letterSpacing:"-0.02em", lineHeight:1.12, marginTop:compact ? 8 : 14 }}>{title}</div>
         </div>
-        <div style={{ fontSize:34, color:C.ink, fontWeight:600, paddingBottom:compact ? 6 : 10 }}>{range}</div>
+        <div style={{ fontSize:40, color:C.ink, fontWeight:600, paddingBottom:compact ? 6 : 10 }}>{range}</div>
       </div>
       <Rule weight={2.5} color={C.ink} style={{ marginTop:compact ? 14 : 18 }}/>
     </>
@@ -222,7 +223,7 @@ export function TrackRecordPage({ data, rows, pageIndex, totalPages, traderName,
         <>
           {/* Resultado + win rate */}
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", padding:"26px 0 22px" }}>
-            <div>
+            <div style={{ display:"flex", flexDirection:"column", alignItems:"center" }}>
               <div style={{ fontSize:66, fontWeight:800, color:positive ? C.green : C.red, letterSpacing:"-0.02em", lineHeight:1 }}>{fmtSigned(totalR, 2)}</div>
               <div style={{ fontSize:26, color:C.sub, marginTop:12 }}>{counts.wins}W - {counts.losses}L - {counts.bes}BE</div>
             </div>
