@@ -144,7 +144,7 @@ function PageHeader({ traderName, title, range, compact }) {
           <div style={{ fontSize:22, letterSpacing:"0.04em", color:C.sub, fontWeight:500, textTransform:"uppercase" }}>{traderName}</div>
           <div style={{ fontSize:compact ? 40 : 56, fontWeight:800, color:C.ink, letterSpacing:"-0.02em", lineHeight:1.12, marginTop:compact ? 8 : 14 }}>{title}</div>
         </div>
-        <div style={{ fontSize:34, color:C.ink, fontWeight:600, paddingBottom:compact ? 6 : 10 }}>{range}</div>
+        <div style={{ fontSize:26, color:C.sub, paddingBottom:compact ? 6 : 10 }}>{range}</div>
       </div>
       <Rule weight={2.5} color={C.ink} style={{ marginTop:compact ? 14 : 18 }}/>
     </>
@@ -206,18 +206,18 @@ export function TrackRecordPage({ data, rows, pageIndex, totalPages, traderName,
       width:TR_PAGE_W, height:TR_PAGE_H, boxSizing:"border-box", background:"#fff", color:C.ink,
       fontFamily:FONT, padding:"46px 55px 40px", display:"flex", flexDirection:"column", overflow:"hidden", position:"relative",
     }}>
-      <PageHeader traderName={traderName} title={first ? title : `${title} (pag. ${pageIndex + 1})`} range={periodName} compact={!first}/>
+      <PageHeader traderName={traderName} title={first ? title : `${title} (cont.)`} range={periodName} compact={!first}/>
 
       {first && (
         <>
           {/* Resultado + win rate */}
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", padding:"26px 0 22px" }}>
             <div>
-              <div style={{ fontSize:66, fontWeight:800, color:positive ? C.green : C.red, letterSpacing:"-0.02em", lineHeight:1 }}>{fmtSigned(totalR, 1)}</div>
+              <div style={{ fontSize:66, fontWeight:800, color:positive ? C.green : C.red, letterSpacing:"-0.02em", lineHeight:1 }}>{fmtSigned(totalR, 2)}</div>
               <div style={{ fontSize:26, color:C.sub, marginTop:12 }}>{counts.wins}W - {counts.losses}L - {counts.bes}BE</div>
             </div>
             <div style={{ textAlign:"right" }}>
-              <div style={{ fontSize:66, fontWeight:800, color:winRate >= 50 ? C.green : C.red, letterSpacing:"-0.02em", lineHeight:1 }}>{Math.round(winRate)}%</div>
+              <div style={{ fontSize:66, fontWeight:800, color:winRate >= 50 ? C.green : C.red, letterSpacing:"-0.02em", lineHeight:1 }}>{winRate.toFixed(1)}%</div>
               <div style={{ fontSize:26, color:C.sub, marginTop:12 }}>Win Rate (Ex BE)</div>
             </div>
           </div>
@@ -244,7 +244,7 @@ export function TrackRecordPage({ data, rows, pageIndex, totalPages, traderName,
           <EquityChart equity={equity} positive={positive}/>
           <div style={{ display:"flex", justifyContent:"space-between", fontSize:23, fontWeight:500, padding:"14px 0 22px" }}>
             <span style={{ color:C.sub, textTransform:"uppercase" }}>Start: 0R</span>
-            <span style={{ color:positive ? C.green : C.red, textTransform:"uppercase" }}>Close: {fmtSigned(totalR, 1)}</span>
+            <span style={{ color:positive ? C.green : C.red, textTransform:"uppercase" }}>Close: {fmtSigned(totalR, 2)}</span>
           </div>
           <Rule/>
         </>
