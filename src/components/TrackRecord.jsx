@@ -37,11 +37,20 @@ function trim(n, dec) {
 const fmtSigned = (n, dec = 1) => { const s = trim(n, dec); return (parseFloat(s) > 0 ? "+" : "") + s + "R"; };
 
 const MONTH_FULL = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-// Nombre del período mostrado arriba a la derecha: "November" / "Quarter 3" / "2026"
+// Nombre del período mostrado arriba a la derecha: "November 2026" / "Q4 2026" / "2026"
 export function periodDisplayName(tf, periodId) {
   const id = String(periodId || "");
-  if (tf === "monthly")   { const m = parseInt(id.split("-")[1], 10); return MONTH_FULL[m] || ""; }
-  if (tf === "quarterly") { const q = id.split("-Q")[1]; return q ? `Quarter ${q}` : ""; }
+  if (tf === "monthly") {
+    const [y, mStr] = id.split("-");
+    const m = parseInt(mStr, 10);
+    const month = MONTH_FULL[m - 1] || MONTH_FULL[m] || "";
+    return month && y ? `${month} ${y}` : month || id;
+  }
+  if (tf === "quarterly") {
+    const parts = id.split("-Q");
+    if (parts.length === 2) return `Q${parts[1]} ${parts[0]}`;
+    return id;
+  }
   if (tf === "annual")    return id;
   if (tf === "weekly")    return "Week";
   return "All-Time";
@@ -53,8 +62,9 @@ const SESSION_SHORT = { "New York":"New York", "Londres":"London", "Overlap (Lon
 /**
  * @param trades        trades del período (se usan solo los ejecutados)
  * @param getResult     función de la app: trade → "Win" | "Loss" | "BE" | null
+ * @param tf            timeframe: "monthly" | "quarterly" | "annual" | "weekly" | "alltime"
  */
-export function buildTrackRecordData(trades, getResult) {
+export function buildTrackRecordData(trades, getResult, tf) {
   const exec = trades
     .filter(t => t.ejecutado)
     .map((t, i) => ({ t, i, d: parseLocal(t.date) }))
@@ -144,7 +154,7 @@ function PageHeader({ traderName, title, range, compact }) {
           <div style={{ fontSize:22, letterSpacing:"0.04em", color:C.sub, fontWeight:500, textTransform:"uppercase" }}>{traderName}</div>
           <div style={{ fontSize:compact ? 40 : 56, fontWeight:800, color:C.ink, letterSpacing:"-0.02em", lineHeight:1.12, marginTop:compact ? 8 : 14 }}>{title}</div>
         </div>
-        <div style={{ fontSize:26, color:C.sub, paddingBottom:compact ? 6 : 10 }}>{range}</div>
+        <div style={{ fontSize:34, color:C.ink, fontWeight:600, paddingBottom:compact ? 6 : 10 }}>{range}</div>
       </div>
       <Rule weight={2.5} color={C.ink} style={{ marginTop:compact ? 14 : 18 }}/>
     </>
@@ -206,7 +216,7 @@ export function TrackRecordPage({ data, rows, pageIndex, totalPages, traderName,
       width:TR_PAGE_W, height:TR_PAGE_H, boxSizing:"border-box", background:"#fff", color:C.ink,
       fontFamily:FONT, padding:"46px 55px 40px", display:"flex", flexDirection:"column", overflow:"hidden", position:"relative",
     }}>
-      <PageHeader traderName={traderName} title={first ? title : `${title} (cont.)`} range={periodName} compact={!first}/>
+      <PageHeader traderName={traderName} title={first ? title : `${title} (pag. ${pageIndex + 1})`} range={periodName} compact={!first}/>
 
       {first && (
         <>
