@@ -2237,7 +2237,8 @@ function TradeTable({ trades, onDelete, onEdit, showDelete=true }) {
   );
 }
 
-function TradeForm({ initial, onSave, onCancel }) {
+// `backtest`: mismo formulario para el Journal de Backtesting.
+function TradeForm({ initial, onSave, onCancel, backtest, saving }) {
   const { T } = useContext(SettingsCtx);
   const todayISO = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
   const empty = { date: todayISO, hora:"09:30", pair:"", sesion:"New York", capital:"", rr:"", setup:"IOF", ejecutado:true, validez:3, confluencias:[], estado_mental:"", link:"", direction:null };
@@ -2247,12 +2248,22 @@ function TradeForm({ initial, onSave, onCancel }) {
   // existing edit flow has always passed. A plain `initial || empty` would
   // have silently dropped every other field (date, pair, ejecutado...) the
   // moment a partial object was passed instead of replaced-or-nothing.
-  const [f, setF] = useState(() => ({ ...empty, ...initial }));
+  const [f, setF] = useState(() => ({ ...empty, ...(backtest ? { ejecutado:null, modelo:"" } : {}), ...initial }));
+  const [formError, setFormError] = useState("");
   const inp = { background:G.bg, border:`1px solid ${G.border}`, borderRadius:6, padding:"8px 11px", color:G.textPrimary, fontSize:11, fontFamily:G.fontMono, width:"100%", outline:"none" };
   const lbl = { fontSize:9, color:G.textSec, textTransform:"uppercase", letterSpacing:"0.12em", display:"block", marginBottom:4, fontFamily:G.fontDisplay };
   const set = k => e => setF(p => ({ ...p, [k]: e.target.value }));
   function toggleConf(c){setF(p=>({...p,confluencias:p.confluencias.includes(c)?p.confluencias.filter(x=>x!==c):[...p.confluencias,c]}));}
-  function submit(){if(!f.date||!f.pair||f.capital===""||f.rr==="")return;const capital=parseFloat(f.capital),rr=parseFloat(f.rr);if(isNaN(capital)||isNaN(rr))return;const pnl=parseFloat((rr*capital).toFixed(2));onSave({...f,capital,rr,pnl,mercado:detectMercado(f.pair),id:f.id||Date.now()});}
+  function submitBacktest(){
+    const noEntry=f.ejecutado==="no_entry";
+    const capital=Number(f.capital), rr=noEntry||String(f.rr).trim()===""?null:Number(f.rr);
+    if(!f.date||!f.pair.trim()||String(f.capital).trim()==="") return setFormError("Completa fecha, activo y capital.");
+    if(!Number.isFinite(capital)||capital<0||(rr!==null&&!Number.isFinite(rr))) return setFormError("Capital o R:R no válidos (usa punto decimal).");
+    if(!f.ejecutado) return setFormError("Indica Ejecutado: Sí, No o No entry.");
+    setFormError("");
+    onSave({...f, pair:f.pair.trim(), hora:f.hora||null, modelo:(f.modelo||"").trim(), capital, rr});
+  }
+  function submit(){if(backtest){submitBacktest();return;}if(!f.date||!f.pair||f.capital===""||f.rr==="")return;const capital=parseFloat(f.capital),rr=parseFloat(f.rr);if(isNaN(capital)||isNaN(rr))return;const pnl=parseFloat((rr*capital).toFixed(2));onSave({...f,capital,rr,pnl,mercado:detectMercado(f.pair),id:f.id||Date.now()});}
   return (
     <div className="fade-up" style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:20, marginBottom:18 }}>
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(138px,1fr))", gap:10 }}>
@@ -2261,17 +2272,20 @@ function TradeForm({ initial, onSave, onCancel }) {
         <div><label style={lbl}>{T("Activo")}</label><input value={f.pair} onChange={e=>setF(p=>({...p,pair:e.target.value.toUpperCase()}))} placeholder="EUR/USD, XAU..." style={inp}/></div>
         <div><label style={lbl}>{T("Sesión")}</label><select value={f.sesion} onChange={set("sesion")} style={inp}>{SESIONES.map(s=><option key={s}>{s}</option>)}</select></div>
         <div><label style={lbl}>{T("Capital ($)")}</label><input value={f.capital} onChange={set("capital")} placeholder="100" style={inp}/></div>
-        <div><label style={lbl}>{T("R:R Obtenido")}</label><input value={f.rr} onChange={set("rr")} placeholder="2.5 o -1" style={inp}/></div>
+        <div><label style={lbl}>{T("R:R Obtenido")}</label><input value={f.rr} onChange={set("rr")} placeholder="2.5 o -1" style={inp} disabled={f.ejecutado==="no_entry"}/></div>
         <div><label style={lbl}>{T("Setup")}</label><select value={f.setup} onChange={set("setup")} style={inp}>{SETUPS.map(s=><option key={s}>{s}</option>)}</select></div>
+        {backtest && <div><label style={lbl}>Modelo de ejecución</label><input value={f.modelo} onChange={set("modelo")} style={inp}/></div>}
         <div><label style={lbl}>{T("Validez")} — <span style={{color:G.blue}}>{f.validez}/4</span></label><div style={{display:"flex",gap:5,paddingTop:2}}>{[1,2,3,4].map(n=><button key={n} onClick={()=>setF(p=>({...p,validez:n}))} style={{flex:1,padding:"7px 0",background:n<=f.validez?G.blueDim:G.bg,border:`1px solid ${n<=f.validez?G.blue:G.border}`,borderRadius:5,color:n<=f.validez?G.blue:G.textSec,cursor:"pointer",fontSize:11}}>{n}</button>)}</div></div>
         <div><label style={lbl}>{T("Confluencias")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{["Candle Bias","Daily Cycle"].map(c=>{const sel=f.confluencias.includes(c);return(<button key={c} onClick={()=>toggleConf(c)} style={{flex:1,padding:"7px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:9,fontFamily:G.fontMono,lineHeight:1.3}}>{c}</button>);})}</div></div>
-        <div style={{display:"flex",flexDirection:"column",gap:4}}><label style={lbl}>{T("Ejecutado")}</label><div style={{display:"flex",alignItems:"center",gap:8,paddingTop:6}}><input type="checkbox" checked={f.ejecutado} onChange={e=>setF(p=>({...p,ejecutado:e.target.checked}))}/><span style={{fontSize:11,color:f.ejecutado?G.accent:G.textSec}}>{f.ejecutado?T("Sí"):T("No")}</span></div></div>
+        {backtest ? <div style={{display:"flex",flexDirection:"column",gap:4}}><label style={lbl}>{T("Ejecutado")}</label><div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:12,paddingTop:6}}><label style={{display:"flex",alignItems:"center",gap:8,fontSize:11,color:f.ejecutado==="yes"?G.accent:G.textSec}}><input type="checkbox" checked={f.ejecutado==="yes"} onChange={()=>setF(p=>({...p,ejecutado:p.ejecutado==="yes"?"no":"yes"}))}/>{f.ejecutado==="no"?T("No"):T("Sí")}</label><label style={{display:"flex",alignItems:"center",gap:8,fontSize:11,color:f.ejecutado==="no_entry"?G.textPrimary:G.textSec}}><input type="checkbox" checked={f.ejecutado==="no_entry"} onChange={()=>setF(p=>({...p,ejecutado:p.ejecutado==="no_entry"?null:"no_entry",rr:p.ejecutado==="no_entry"?p.rr:""}))}/>No entry</label></div></div>
+        : <div style={{display:"flex",flexDirection:"column",gap:4}}><label style={lbl}>{T("Ejecutado")}</label><div style={{display:"flex",alignItems:"center",gap:8,paddingTop:6}}><input type="checkbox" checked={f.ejecutado} onChange={e=>setF(p=>({...p,ejecutado:e.target.checked}))}/><span style={{fontSize:11,color:f.ejecutado?G.accent:G.textSec}}>{f.ejecutado?T("Sí"):T("No")}</span></div></div>}
         <div><label style={lbl}>{T("Dirección")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{[{v:"short",l:"Short"},{v:"long",l:"Long"}].map(d=>{const sel=f.direction===d.v;return(<button key={d.v} onClick={()=>setF(p=>({...p,direction:p.direction===d.v?null:d.v}))} style={{flex:1,padding:"8px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:11,fontFamily:G.fontDisplay,fontWeight:500}}>{T(d.l)}</button>);})}</div></div>
-        <div><label style={lbl}>{T("Mental State")}</label><select value={f.estado_mental} onChange={set("estado_mental")} style={inp}><option value="">{T("— Sin etiquetar —")}</option><optgroup label={T("▲ Positivo")}>{MENTAL_STATES.filter(m=>m.polarity==="positive").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup><optgroup label={T("▼ Negativo")}>{MENTAL_STATES.filter(m=>m.polarity==="negative").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup></select></div>
-        <div style={{gridColumn:"span 2"}}><label style={lbl}>{T("Link TradingView")}</label><input value={f.link} onChange={set("link")} placeholder="https://www.tradingview.com/..." style={inp}/></div>
+        {!backtest && <div><label style={lbl}>{T("Mental State")}</label><select value={f.estado_mental} onChange={set("estado_mental")} style={inp}><option value="">{T("— Sin etiquetar —")}</option><optgroup label={T("▲ Positivo")}>{MENTAL_STATES.filter(m=>m.polarity==="positive").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup><optgroup label={T("▼ Negativo")}>{MENTAL_STATES.filter(m=>m.polarity==="negative").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup></select></div>}
+        {!backtest && <div style={{gridColumn:"span 2"}}><label style={lbl}>{T("Link TradingView")}</label><input value={f.link} onChange={set("link")} placeholder="https://www.tradingview.com/..." style={inp}/></div>}
       </div>
       <div style={{ display:"flex", gap:10, marginTop:14 }}>
-        <button onClick={submit} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 }}>{initial?T("Actualizar"):T("Guardar")}</button>
+      {formError && <div role="alert" style={{ color:G.red, fontSize:11, marginTop:10 }}>{formError}</div>}
+        <button onClick={submit} disabled={saving} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 }}>{(backtest?initial?.id:initial)?T("Actualizar"):T("Guardar")}</button>
         <button onClick={onCancel} style={{ background:"none", border:`1px solid ${G.border}`, color:G.textSec, borderRadius:7, padding:"10px 16px", cursor:"pointer", fontSize:11 }}>{T("Cancelar")}</button>
       </div>
     </div>
@@ -5397,7 +5411,7 @@ export default function App() {
         )}
 
         {/* ══════════ REPORTES ═════════════════════════════════════════════ */}
-        {tab === "backtesting" && <Backtesting G={G} lang={lang}/>}
+        {tab === "backtesting" && <Backtesting G={G} lang={lang} TradeForm={TradeForm}/>}
         {tab === "reportes" && <ReportesTab trades={trades} setExportModal={setExportModal} setImportModal={setImportModal} importFeedback={importFeedback} setImportFeedback={setImportFeedback}/>}
 
       </main>
