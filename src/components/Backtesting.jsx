@@ -1,12 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
 import * as api from "../services/backtestingService";
 import BacktestingRules from "./BacktestingRules";
+import BacktestingJournal from "./BacktestingJournal";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const SECTIONS = ["Rules","Journal","Performance","Evaluation"];
 const EMPTY = { name:"", trading_system:"", system_version:"", asset:"", start_date:"", end_date:"", to_present:false };
 
-export default function Backtesting({ G, lang }) {
+export default function Backtesting({ G, lang, TradeForm }) {
   const L = (es, en) => lang === "en" ? en : es;
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -130,6 +131,8 @@ export default function Backtesting({ G, lang }) {
           </nav>
           {section === "Rules"
             ? <BacktestingRules key={open.id} G={G} lang={lang} sessionId={open.id} onSaved={at => setList(l => l.map(s => s.id === open.id ? { ...s, updated_at:at } : s))}/>
+            : section === "Journal"
+            ? <BacktestingJournal key={open.id} G={G} lang={lang} session={open} TradeForm={TradeForm} onChanged={(n, at) => setList(l => l.map(s => s.id === open.id ? { ...s, trades_count:n, updated_at:at } : s))}/>
             : <div style={card}><p style={{ fontSize:12, color:G.textMuted }}>{section}: {L("disponible en una próxima fase.","coming in a later phase.")}</p></div>}
         </>
       : <>

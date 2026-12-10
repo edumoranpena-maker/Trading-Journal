@@ -1,0 +1,64 @@
+import { useState, useEffect, useCallback } from "react";
+import { fetchTrades, saveTrade } from "../services/backtestingService";
+
+const EJEC = { yes:"Sí", no:"No", no_entry:"No entry" };
+
+export default function BacktestingJournal({ G, lang, session, TradeForm, onChanged }) {
+  const L = (es, en) => lang === "en" ? en : es;
+  const [trades, setTrades] = useState(null);
+  const [form, setForm] = useState(null);   // null = cerrado
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setError(null);
+    const { data, error } = await fetchTrades(session.id);
+    if (error) setError(error); else setTrades(data);
+  }, [session.id]);
+  useEffect(() => { load(); }, [load]);
+
+  async function save(trade) {
+    setBusy(true); setError(null);
+    const { data, error } = await saveTrade(session.id, trade);
+    setBusy(false);
+    if (error) return setError(error);
+    const next = [data, ...trades.filter(t => t.id !== data.id)]
+      .sort((a, b) => `${b.date}${b.hora || ""}`.localeCompare(`${a.date}${a.hora || ""}`));
+    setTrades(next); setForm(null); onChanged(next.length, data.updated_at);
+  }
+
+  const open = t => { setError(null); setForm({ ...t, hora:t.hora?.slice(0,5) || "", capital:String(t.capital), rr:t.rr ?? "" }); };
+  const btn = { background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 };
+  const errorBox = error && <div role="alert" style={{ background:G.redDim, color:G.red, borderRadius:10, padding:14, fontSize:12, marginBottom:10 }}>{error}</div>;
+  const tone = v => v > 0 ? G.accent : v < 0 ? G.red : G.textSec;
+
+  if (!trades) return error
+    ? <>{errorBox}<button style={btn} onClick={load}>{L("Reintentar","Retry")}</button></>
+    : <p role="status" style={{ fontSize:12, color:G.textSec, padding:20 }}>{L("Cargando trades…","Loading trades…")}</p>;
+
+  return <div>
+    {errorBox}
+    {form
+      ? <TradeForm key={form.id || "new"} backtest saving={busy} initial={form} onSave={save} onCancel={() => { setForm(null); setError(null); }}/>
+      : <div style={{ display:"flex", justifyContent:"flex-end", marginBottom:10 }}>
+          <button style={btn} onClick={() => setForm({ pair:session.asset, date:trades[0]?.date || session.start_date })}>+ {L("Nuevo Trade","New Trade")}</button>
+        </div>}
+    <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:24, padding:16, overflowX:"auto" }}>
+      {!trades.length ? <p style={{ fontSize:12, color:G.textMuted, textAlign:"center", padding:24 }}>{L("Todavía no hay trades en esta sesión.","No trades in this session yet.")}</p>
+      : <table style={{ width:"100%", borderCollapse:"collapse", fontSize:11, whiteSpace:"nowrap" }}>
+          <thead><tr>{[L("Fecha","Date"), L("Activo","Asset"), L("Sesión","Session"), "Setup", "Ejec.", "R", "P&L"].map(h =>
+            <th key={h} style={{ textAlign:"left", padding:"6px 8px", fontSize:9, fontWeight:500, color:G.textMuted, textTransform:"uppercase", letterSpacing:"0.12em" }}>{h}</th>)}</tr></thead>
+          <tbody>{trades.map(t => {
+            const cell = { padding:"10px 8px", borderTop:`1px solid ${G.border}` };
+            return <tr key={t.id} tabIndex={0} onClick={() => open(t)} onKeyDown={e => e.key === "Enter" && open(t)} style={{ cursor:"pointer" }}>
+              <td style={cell}>{t.date}</td><td style={cell}>{t.pair}</td><td style={cell}>{t.sesion}</td><td style={cell}>{t.setup}</td>
+              <td style={cell}>{EJEC[t.ejecutado]}</td>
+              <td className="num" style={{ ...cell, color:tone(t.rr) }}>{t.rr == null ? "—" : `${Number(t.rr).toFixed(2)}R`}</td>
+              {/* En "No" el P&L es hipotético: se muestra atenuado */}
+              <td className="num" style={{ ...cell, color:tone(t.pnl), opacity:t.ejecutado === "no" ? 0.5 : 1 }}>{t.pnl == null ? "—" : `${t.pnl < 0 ? "-" : ""}$${Math.abs(t.pnl).toFixed(2)}`}</td>
+            </tr>;
+          })}</tbody>
+        </table>}
+    </div>
+  </div>;
+}
