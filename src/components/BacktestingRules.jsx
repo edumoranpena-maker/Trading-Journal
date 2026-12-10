@@ -1,85 +1,124 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { fetchRules, saveRules } from "../services/backtestingService";
 
 const EMPTY = { strategy_description:"", market_conditions:"", execution:"", risk:{}, market_checklist:[], execution_checklist:[] };
-// Cambios sin guardar por sesión: no se pierden al cambiar de pestaña.
+// Ediciones sin guardar por sesión: no se pierden al cambiar de pestaña.
 const drafts = new Map();
 window.addEventListener("beforeunload", e => { if (drafts.size) { e.preventDefault(); e.returnValue = ""; } });
+// Las escrituras van en cola para que una respuesta antigua no pise a una nueva.
+let queue = Promise.resolve();
+const persist = (id, value) => (queue = queue.then(() => saveRules(id, value)));
+
+const swap = (list, from, step) => {
+  const next = [...list];
+  [next[from], next[from + step]] = [next[from + step], next[from]];
+  return next;
+};
 
 export default function BacktestingRules({ G, lang, sessionId, onSaved }) {
   const L = (es, en) => lang === "en" ? en : es;
-  const [rules, setRules] = useState(null);
+  const [rules, setRules] = useState(null);   // versión guardada (modo lectura)
+  const [draft, setDraft] = useState(null);   // != null → modo edición
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const confirmed = useRef(null);
+  const seq = useRef(0);
 
   const load = useCallback(async () => {
     setError(null);
-    const draft = drafts.get(sessionId);
-    if (draft) { setRules(draft); setDirty(true); return; }
+    await queue;
     const { data, error } = await fetchRules(sessionId);
-    if (error) setError(error); else setRules({ ...EMPTY, ...data });
+    if (error) return setError(error);
+    confirmed.current = { ...EMPTY, ...data };
+    setRules(confirmed.current);
+    setDraft(drafts.get(sessionId) || null);
   }, [sessionId]);
   useEffect(() => { load(); }, [load]);
 
-  const change = patch => {
+  // Marcar y reordenar en modo lectura se guarda al momento.
+  async function quickSave(patch) {
     const next = { ...rules, ...patch };
-    drafts.set(sessionId, next); setRules(next); setDirty(true);
+    const n = ++seq.current;
+    setRules(next); setError(null);
+    const { data, error } = await persist(sessionId, next);
+    if (error) setError(error);
+    else { confirmed.current = data; onSaved(data.updated_at); }
+    if (n === seq.current) setRules(confirmed.current);
+  }
+
+  const change = patch => {
+    const next = { ...draft, ...patch };
+    drafts.set(sessionId, next); setDraft(next);
   };
+  const stopEditing = () => { drafts.delete(sessionId); setDraft(null); setError(null); };
 
   async function save() {
     setBusy(true); setError(null);
     const clean = list => list.map(i => ({ ...i, text:i.text.trim() })).filter(i => i.text);
-    const { data, error } = await saveRules(sessionId, { ...rules, market_checklist:clean(rules.market_checklist), execution_checklist:clean(rules.execution_checklist) });
+    const { data, error } = await persist(sessionId, { ...draft, market_checklist:clean(draft.market_checklist), execution_checklist:clean(draft.execution_checklist) });
     setBusy(false);
     if (error) return setError(error);
-    drafts.delete(sessionId); setRules(data); setDirty(false); onSaved(data.updated_at);
+    confirmed.current = data; setRules(data); stopEditing(); onSaved(data.updated_at);
   }
 
-  const card = { background:G.surface, border:`1px solid ${G.border}`, borderRadius:24, padding:20, marginBottom:10 };
+  const editing = draft !== null;
+  const doc = draft || rules;
+  const bare = { background:"none", border:"none", padding:0, cursor:"pointer", color:G.textMuted, fontFamily:G.fontUI, fontSize:12 };
+  const ghost = { ...bare, color:G.textSec, border:`1px solid ${G.border}`, borderRadius:7, padding:"9px 18px" };
+  const primary = { ...ghost, background:G.accent, borderColor:G.accent, color:G.bg, fontFamily:G.fontDisplay, fontWeight:500 };
   const inp = { background:G.bg, border:`1px solid ${G.border}`, borderRadius:6, padding:"8px 11px", color:G.textPrimary, fontSize:12, width:"100%", outline:"none", fontFamily:G.fontUI };
-  const small = { background:"none", color:G.textSec, border:`1px solid ${G.border}`, borderRadius:7, padding:"7px 11px", cursor:"pointer", fontSize:11 };
-  const title = { fontSize:14, fontWeight:500, marginBottom:10 };
-  const errorBox = <div role="alert" style={{ background:G.redDim, color:G.red, borderRadius:10, padding:14, fontSize:12, marginBottom:10 }}>{error}</div>;
+  const prose = { fontSize:13, lineHeight:1.75, whiteSpace:"pre-wrap", overflowWrap:"anywhere" };
+  const errorBox = error && <div role="alert" style={{ background:G.redDim, color:G.red, borderRadius:10, padding:14, fontSize:12, margin:"10px 0" }}>{error}</div>;
 
-  if (!rules) return error
-    ? <>{errorBox}<button style={small} onClick={load}>{L("Reintentar","Retry")}</button></>
-    : <p role="status" style={{ ...card, fontSize:12, color:G.textSec }}>{L("Cargando reglas…","Loading rules…")}</p>;
+  if (!doc) return error
+    ? <>{errorBox}<button style={ghost} onClick={load}>{L("Reintentar","Retry")}</button></>
+    : <p role="status" style={{ fontSize:12, color:G.textSec, padding:20 }}>{L("Cargando reglas…","Loading rules…")}</p>;
 
-  const area = (key, label, placeholder) => (
-    <textarea aria-label={label} rows={5} placeholder={placeholder} value={rules[key]} onChange={e => change({ [key]:e.target.value })}
-      style={{ ...inp, resize:"vertical", lineHeight:1.6, fieldSizing:"content", minHeight:110 }}/>
+  const empty = <p style={{ fontSize:12, color:G.textMuted }}>{L("Aún sin contenido. Pulsa Edit para completar estas reglas.","Nothing here yet. Press Edit to write these rules.")}</p>;
+  const icon = (label, text, onClick, disabled) => (
+    <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled}
+      style={{ ...bare, width:26, height:28, opacity:disabled ? 0.25 : 1, cursor:disabled ? "default" : "pointer" }}>{text}</button>
   );
 
   const checklist = key => {
-    const items = rules[key];
-    const set = next => change({ [key]:next });
-    const edit = (id, patch) => set(items.map(i => i.id === id ? { ...i, ...patch } : i));
-    const move = (from, step) => {
-      const next = [...items];
-      [next[from], next[from + step]] = [next[from + step], next[from]];
-      set(next);
-    };
-    const icon = (label, text, onClick, disabled) => (
-      <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} style={{ ...small, padding:"6px 9px", opacity:disabled ? 0.3 : 1 }}>{text}</button>
-    );
+    const items = doc[key];
+    const update = next => editing ? change({ [key]:next }) : quickSave({ [key]:next });
+    const edit = (id, patch) => update(items.map(i => i.id === id ? { ...i, ...patch } : i));
     return <div style={{ marginTop:12 }}>
-      {items.map((item, n) => (
-        <div key={item.id} style={{ display:"flex", flexWrap:"wrap", gap:6, alignItems:"center", padding:"6px 0", borderTop:`1px solid ${G.border}` }}>
-          <input aria-label={L("Elemento","Item")} value={item.text} onChange={e => edit(item.id, { text:e.target.value })} placeholder={L("Condición…","Condition…")} style={{ ...inp, flex:"1 1 200px", width:"auto" }}/>
-          <div style={{ display:"flex", gap:4, marginLeft:"auto" }}>
-            <button type="button" aria-pressed={item.required} onClick={() => edit(item.id, { required:!item.required })}
-              style={{ ...small, minWidth:92, color:item.required ? G.accent : G.textMuted, background:item.required ? G.accentDim : "none" }}>{item.required ? L("Obligatorio","Required") : L("Opcional","Optional")}</button>
-            {icon(L("Subir","Move up"), "↑", () => move(n, -1), n === 0)}
-            {icon(L("Bajar","Move down"), "↓", () => move(n, 1), n === items.length - 1)}
-            {icon(L("Eliminar","Delete"), "✕", () => set(items.filter(i => i.id !== item.id)))}
+      {items.map((item, n) => {
+        const box = <span aria-hidden="true" style={{ flex:"0 0 15px", height:15, marginTop:3, borderRadius:4, border:`1px solid ${item.checked ? G.accent : G.textMuted}`, background:item.checked ? G.accent : "transparent", color:G.bg, fontSize:11, lineHeight:"13px", textAlign:"center" }}>{item.checked ? "✓" : ""}</span>;
+        return <div key={item.id} style={{ display:"flex", flexWrap:"wrap", alignItems:"flex-start", gap:8, padding:"3px 0" }}>
+          {editing
+            ? <input aria-label={L("Condición","Condition")} value={item.text} onChange={e => edit(item.id, { text:e.target.value })} placeholder={L("Condición…","Condition…")} style={{ ...inp, flex:"1 1 200px", width:"auto" }}/>
+            : <button type="button" role="checkbox" aria-checked={!!item.checked} onClick={() => edit(item.id, { checked:!item.checked })}
+                style={{ ...bare, display:"flex", gap:10, flex:"1 1 0", minWidth:0, textAlign:"left", color:G.textPrimary }}>
+                {box}<span style={prose}>{item.text}
+                  {item.required && <span style={{ marginLeft:8, fontSize:10, color:G.textMuted }}>Mandatory</span>}</span>
+              </button>}
+          <div style={{ display:"flex", alignItems:"center", gap:2, marginLeft:"auto" }}>
+            {editing && <button type="button" onClick={() => edit(item.id, { required:!item.required })} title={L("Cambiar clasificación","Change classification")}
+              style={{ ...bare, fontSize:10, width:70, color:item.required ? G.accent : G.textMuted }}>{item.required ? "Mandatory" : "Optional"}</button>}
+            {icon(L("Subir","Move up"), "↑", () => update(swap(items, n, -1)), n === 0)}
+            {icon(L("Bajar","Move down"), "↓", () => update(swap(items, n, 1)), n === items.length - 1)}
+            {editing && icon(L("Eliminar","Delete"), "✕", () => update(items.filter(i => i.id !== item.id)))}
           </div>
-        </div>
-      ))}
-      <button type="button" style={{ ...small, marginTop:6 }} onClick={() => set([...items, { id:`${Date.now()}-${Math.random().toString(36).slice(2,8)}`, text:"", required:true }])}>
-        + {items.length ? L("Añadir elemento","Add item") : L("Incorporar checklist","Add checklist")}</button>
+        </div>;
+      })}
+      {editing && <button type="button" style={{ ...bare, color:G.accent, marginTop:8 }}
+        onClick={() => update([...items, { id:`${Date.now()}-${Math.random().toString(36).slice(2,8)}`, text:"", required:true }])}>+ {L("Añadir elemento","Add item")}</button>}
     </div>;
   };
+
+  const section = (title, key, listKey, placeholder) => (
+    <section style={{ padding:"22px 0", borderTop:`1px solid ${G.border}` }}>
+      <h2 style={{ fontFamily:G.fontDisplay, fontSize:15, fontWeight:600, marginBottom:10 }}>{title}</h2>
+      {editing
+        ? <textarea aria-label={title} rows={5} placeholder={placeholder} value={doc[key]} onChange={e => change({ [key]:e.target.value })} style={{ ...inp, resize:"vertical", lineHeight:1.6, fieldSizing:"content", minHeight:110 }}/>
+        : doc[key].trim() ? <p style={prose}>{doc[key]}</p>
+        : !(listKey && doc[listKey].length) && empty}
+      {listKey && checklist(listKey)}
+    </section>
+  );
 
   const riskFields = [
     ["risk_per_trade", L("Riesgo por operación","Risk per trade")],
@@ -88,34 +127,35 @@ export default function BacktestingRules({ G, lang, sessionId, onSaved }) {
     ["break_even", L("Reglas de break-even","Break-even rules")],
     ["partials", L("Gestión de parciales","Partials management")],
   ];
+  const risk = editing ? riskFields : riskFields.filter(([k]) => doc.risk[k]?.trim());
 
   return <fieldset disabled={busy} style={{ border:"none", minWidth:0 }}>
-    <section style={card}>
-      <h2 style={title}>Strategy Description</h2>
-      {area("strategy_description", "Strategy Description", L("Lógica general de la estrategia…","Overall strategy logic…"))}
-    </section>
-    <section style={card}>
-      <h2 style={title}>Market Conditions</h2>
-      {area("market_conditions", "Market Conditions", L("Condiciones para validar contexto y setup…","Conditions that validate context and setup…"))}
-      {checklist("market_checklist")}
-    </section>
-    <section style={card}>
-      <h2 style={title}>Execution</h2>
-      {area("execution", "Execution", L("Confirmaciones, entrada, SL, TP…","Confirmations, entry, SL, TP…"))}
-      {checklist("execution_checklist")}
-    </section>
-    <details style={card} open={Object.values(rules.risk).some(Boolean) || undefined}>
-      <summary style={{ ...title, marginBottom:0, cursor:"pointer" }}>Risk Management <span style={{ color:G.textMuted, fontSize:11 }}>({L("opcional","optional")})</span></summary>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,220px),1fr))", gap:10, marginTop:14 }}>
-        {riskFields.map(([key, label]) => <label key={key} style={{ fontSize:11, color:G.textSec }}>{label}
-          <textarea rows={2} value={rules.risk[key] || ""} onChange={e => change({ risk:{ ...rules.risk, [key]:e.target.value } })} style={{ ...inp, marginTop:4, resize:"vertical" }}/></label>)}
+    <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:24, padding:"16px 22px" }}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:10, paddingBottom:12 }}>
+        <span style={{ fontSize:11, color:G.textMuted }}>{editing ? L("Editando reglas","Editing rules") : "Rules"}</span>
+        {!editing && <button type="button" style={ghost} onClick={() => { setError(null); setDraft(rules); }}>Edit</button>}
       </div>
-    </details>
-    {error && errorBox}
-    <div style={{ display:"flex", gap:12, alignItems:"center", justifyContent:"flex-end", flexWrap:"wrap", position:"sticky", bottom:0, background:G.bg, padding:"10px 0" }}>
-      <span role="status" style={{ fontSize:11, color:dirty ? G.yellow : G.textMuted }}>{dirty ? L("Cambios sin guardar","Unsaved changes") : rules.updated_at ? L("Guardado","Saved") : L("Sin reglas todavía","No rules yet")}</span>
-      <button type="button" onClick={save} disabled={!dirty || busy} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontWeight:500, fontSize:12, opacity:dirty ? 1 : 0.5 }}>
-        {busy ? L("Guardando…","Saving…") : L("Guardar reglas","Save rules")}</button>
+      {!editing && errorBox}
+      {section("Strategy Description", "strategy_description", null, L("Lógica general de la estrategia…","Overall strategy logic…"))}
+      {section("Market Conditions", "market_conditions", "market_checklist", L("Condiciones para validar contexto y setup…","Conditions that validate context and setup…"))}
+      {section("Execution", "execution", "execution_checklist", L("Confirmaciones, entrada, SL, TP…","Confirmations, entry, SL, TP…"))}
+      <section style={{ padding:"22px 0 6px", borderTop:`1px solid ${G.border}` }}>
+        <h2 style={{ fontFamily:G.fontDisplay, fontSize:15, fontWeight:600, marginBottom:10 }}>Risk Management</h2>
+        {!risk.length ? empty : <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,220px),1fr))", gap:16 }}>
+          {risk.map(([key, label]) => <label key={key} style={{ fontSize:11, color:G.textMuted }}>{label}
+            {editing
+              ? <textarea rows={2} value={doc.risk[key] || ""} onChange={e => change({ risk:{ ...doc.risk, [key]:e.target.value } })} style={{ ...inp, marginTop:4, resize:"vertical" }}/>
+              : <div style={{ ...prose, color:G.textPrimary }}>{doc.risk[key]}</div>}
+          </label>)}
+        </div>}
+      </section>
     </div>
+    {editing && <div style={{ position:"sticky", bottom:0, background:G.bg, padding:"10px 0" }}>
+      {errorBox}
+      <div style={{ display:"flex", justifyContent:"flex-end", gap:10 }}>
+        <button type="button" style={ghost} onClick={stopEditing}>Cancel</button>
+        <button type="button" style={primary} onClick={save}>{busy ? L("Guardando…","Saving…") : "Save"}</button>
+      </div>
+    </div>}
   </fieldset>;
 }
