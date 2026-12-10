@@ -1,0 +1,188 @@
+import { useState, useEffect, useCallback } from "react";
+import * as api from "../services/backtestingService";
+
+const today = () => new Date().toLocaleDateString("en-CA");
+const SECTIONS = ["Rules","Journal","Performance","Evaluation"];
+const EMPTY = { name:"", trading_system:"", system_version:"", asset:"", rules_plan:"", start_date:"", end_date:"", to_present:false };
+
+export default function Backtesting({ G, lang }) {
+  const L = (es, en) => lang === "en" ? en : es;
+  const [list, setList] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [openId, setOpenId] = useState(null);
+  const [section, setSection] = useState(SECTIONS[0]);
+  const [form, setForm] = useState(null);       // null = cerrado
+  const [removing, setRemoving] = useState(null);
+
+  const load = useCallback(async () => {
+    setLoading(true); setLoadError(null);
+    const { data, error } = await api.fetchSessions();
+    if (error) setLoadError(error); else setList(data);
+    setLoading(false);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const close = () => { if (!busy) { setForm(null); setRemoving(null); setError(null); } };
+  useEffect(() => {
+    const onKey = e => { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
+
+  async function mutate(request, apply) {
+    setBusy(true); setError(null);
+    const { data, error } = await request;
+    setBusy(false);
+    if (error) return setError(error);
+    apply(data);
+  }
+  const replace = row => setList(l => [row, ...l.filter(s => s.id !== row.id)]);
+
+  function save(e) {
+    e.preventDefault();
+    const f = { ...form, end_date: form.to_present ? null : form.end_date };
+    if (["name","trading_system","system_version","asset","rules_plan"].some(k => !f[k].trim()) || !f.start_date || (!f.to_present && !f.end_date))
+      return setError(L("Completa todos los campos.", "Fill in every field."));
+    if (f.start_date > today() || (f.end_date && f.end_date > today()))
+      return setError(L("El periodo no puede estar en el futuro.", "The period cannot be in the future."));
+    if (f.end_date && f.end_date < f.start_date)
+      return setError(L("La fecha final es anterior a la inicial.", "End date is before start date."));
+    f.asset = f.asset.toUpperCase();
+    mutate(f.id ? api.updateSession(f.id, f) : api.createSession(f), row => { replace(row); setForm(null); });
+  }
+
+  const day = v => new Date(v.length === 10 ? `${v}T00:00:00` : v).toLocaleDateString(lang === "en" ? "en-US" : "es-ES", { day:"2-digit", month:"short", year:"numeric" });
+  const period = s => `${day(s.start_date)} – ${s.to_present ? L("Hoy","Today") : day(s.end_date)}`;
+
+  const card = { background:G.surface, border:`1px solid ${G.border}`, borderRadius:24, padding:20 };
+  const primary = { background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 };
+  const ghost = { ...primary, background:"none", color:G.textSec, border:`1px solid ${G.border}`, padding:"9px 16px" };
+  const danger = { ...ghost, color:G.red, borderColor:G.red };
+  const inp = { background:G.bg, border:`1px solid ${G.border}`, borderRadius:6, padding:"8px 11px", color:G.textPrimary, fontSize:12, width:"100%", outline:"none" };
+  const lbl = { fontSize:9, color:G.textSec, textTransform:"uppercase", letterSpacing:"0.12em", display:"block", marginBottom:4 };
+  const row = { display:"flex", gap:10, flexWrap:"wrap", alignItems:"center" };
+  const errorBox = msg => <div role="alert" style={{ background:G.redDim, color:G.red, borderRadius:10, padding:14, fontSize:12, marginBottom:12 }}>{msg}</div>;
+
+  const badge = s => {
+    const done = s.status === "completed";
+    return <span style={{ fontSize:10, borderRadius:999, padding:"3px 10px", whiteSpace:"nowrap", color:done ? G.accent : G.yellow, background:done ? G.accentDim : G.yellowDim }}>{done ? "Completed" : "In Progress"}</span>;
+  };
+  const facts = s => (
+    <dl style={{ display:"grid", gridTemplateColumns:"auto 1fr", gap:"7px 14px", fontSize:12 }}>
+      {[[L("Activo","Asset"), s.asset],
+        [L("Sistema","System"), `${s.trading_system} (${s.system_version})`],
+        [L("Periodo","Period"), period(s)],
+        // Fase 2: el conteo saldrá de backtesting_trades
+        [L("Operaciones","Trades"), s.trades_count ?? 0],
+        [L("Creada","Created"), day(s.created_at)],
+        [L("Última actividad","Last activity"), day(s.updated_at)],
+      ].flatMap(([k, v]) => [<dt key={k} style={{ color:G.textMuted }}>{k}</dt>, <dd key={k + "v"} className="num" style={{ textAlign:"right", overflowWrap:"anywhere" }}>{v}</dd>])}
+    </dl>
+  );
+
+  const modal = child => (
+    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", zIndex:9900, display:"flex", padding:14, overflowY:"auto" }}>
+      <div role="dialog" aria-modal="true" className="fade-up" style={{ ...card, width:"100%", maxWidth:560, margin:"auto" }}>{child}</div>
+    </div>
+  );
+  const field = (key, label, props = {}) => (
+    <label><span style={lbl}>{label}</span>
+      <input value={form[key] || ""} onChange={e => setForm({ ...form, [key]:e.target.value })} style={inp} {...props}/></label>
+  );
+  const group = (title, children) => (
+    <fieldset style={{ border:"none", marginBottom:16 }}>
+      <legend style={{ fontSize:13, fontWeight:500, marginBottom:10 }}>{title}</legend>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))", gap:10 }}>{children}</div>
+    </fieldset>
+  );
+
+  const open = list.find(s => s.id === openId);
+  const newButton = <button style={primary} onClick={() => setForm({ ...EMPTY })}>+ {L("Nueva Sesión","New Session")}</button>;
+
+  return (
+    <div className="fade-up">
+      {loading ? <p role="status" style={{ ...row, justifyContent:"center", padding:56, color:G.textSec, fontSize:12 }}>
+          <span style={{ width:16, height:16, borderRadius:"50%", border:`2px solid ${G.border}`, borderTopColor:G.accent, animation:"spin 0.8s linear infinite" }}/>
+          {L("Cargando sesiones…","Loading sessions…")}</p>
+      : loadError ? <>{errorBox(loadError)}<button style={ghost} onClick={load}>{L("Reintentar","Retry")}</button></>
+      : open ? <>
+          <button style={{ ...ghost, marginBottom:12 }} onClick={() => { setOpenId(null); setError(null); }}>← {L("Sesiones","Sessions")}</button>
+          {error && !form && !removing && errorBox(error)}
+          <div style={{ ...card, marginBottom:12 }}>
+            <div style={{ ...row, justifyContent:"space-between", marginBottom:14 }}>
+              <h1 style={{ fontSize:20, fontWeight:500, overflowWrap:"anywhere" }}>{open.name}</h1>{badge(open)}
+            </div>
+            <div style={{ maxWidth:440 }}>{facts(open)}</div>
+            <div style={{ ...row, marginTop:16 }}>
+              <button style={primary} disabled={busy} onClick={() => mutate(api.updateSession(open.id, { status: open.status === "completed" ? "in_progress" : "completed" }), replace)}>
+                {open.status === "completed" ? L("Reabrir (In Progress)","Reopen (In Progress)") : L("Marcar como Completed","Mark as Completed")}</button>
+              <button style={ghost} onClick={() => { setError(null); setForm({ ...open }); }}>{L("Editar","Edit")}</button>
+              <button style={danger} onClick={() => { setError(null); setRemoving(open); }}>{L("Eliminar","Delete")}</button>
+            </div>
+          </div>
+          <nav className="tabs-scroll" style={{ gap:4, marginBottom:12 }}>
+            {SECTIONS.map(n => <button key={n} onClick={() => setSection(n)} aria-current={section === n ? "page" : undefined}
+              style={{ border:"none", borderRadius:999, padding:"9px 18px", cursor:"pointer", fontSize:13, background:section === n ? G.surfaceHov : G.surface, color:section === n ? G.textPrimary : G.textMuted }}>{n}</button>)}
+          </nav>
+          <div style={card}>
+            {section === "Rules" && <p style={{ fontSize:12, whiteSpace:"pre-wrap", overflowWrap:"anywhere", marginBottom:14 }}>{open.rules_plan}</p>}
+            <p style={{ fontSize:12, color:G.textMuted }}>{section}: {L("disponible en una próxima fase.","coming in a later phase.")}</p>
+          </div>
+        </>
+      : <>
+          <div style={{ ...row, justifyContent:"space-between", marginBottom:16 }}>
+            <div>
+              <h1 style={{ fontSize:20, fontWeight:500 }}>Backtesting</h1>
+              <h2 style={{ fontSize:12, fontWeight:400, color:G.textSec }}>{L("Sesiones de backtesting","Backtesting sessions")}</h2>
+            </div>
+            {list.length > 0 && newButton}
+          </div>
+          {!list.length ? <div style={{ ...card, textAlign:"center", padding:"48px 20px" }}>
+              <p style={{ fontSize:13, color:G.textSec, marginBottom:14 }}>{L("Todavía no tienes sesiones. Crea la primera para empezar.","No sessions yet. Create your first one.")}</p>{newButton}</div>
+          : <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(min(100%,300px),1fr))", gap:10 }}>
+              {list.map(s => <button key={s.id} onClick={() => { setOpenId(s.id); setSection(SECTIONS[0]); }} style={{ ...card, cursor:"pointer", textAlign:"left", color:G.textPrimary, fontFamily:G.fontUI }}>
+                <div style={{ ...row, justifyContent:"space-between", marginBottom:14 }}>
+                  <span style={{ fontSize:15, fontWeight:500, overflowWrap:"anywhere" }}>{s.name}</span>{badge(s)}
+                </div>{facts(s)}</button>)}
+            </div>}
+        </>}
+
+      {form && modal(<form onSubmit={save} noValidate>
+        <h2 style={{ fontSize:16, fontWeight:500, marginBottom:16 }}>{form.id ? L("Editar sesión","Edit session") : L("Nueva Sesión","New Session")}</h2>
+        {group(L("Información general","General"), <>
+          {field("name", "Session Name", { autoFocus:true })}
+          {field("trading_system", "Trading System")}
+          {field("asset", L("Activo","Asset"), { placeholder:"EUR/USD, XAU..." })}
+        </>)}
+        {group(L("Periodo de backtesting","Backtesting period"), <>
+          {field("start_date", L("Fecha inicial","Start date"), { type:"date", max:today() })}
+          {field("end_date", L("Fecha final","End date"), { type:"date", max:today(), disabled:form.to_present })}
+          <label style={{ ...row, fontSize:12 }}><input type="checkbox" checked={form.to_present} onChange={e => setForm({ ...form, to_present:e.target.checked, end_date:"" })}/>{L("Continuar hasta la fecha actual","Continue to current date")}</label>
+        </>)}
+        {group(L("Configuración","Setup"), <>
+          {field("system_version", L("Versión del sistema","System version"), { placeholder:"v1.0" })}
+          <label style={{ gridColumn:"1 / -1" }}><span style={lbl}>{L("Reglas y plan","Rules and plan")}</span>
+            <textarea rows={4} value={form.rules_plan} onChange={e => setForm({ ...form, rules_plan:e.target.value })} style={{ ...inp, resize:"vertical" }}/></label>
+        </>)}
+        {error && errorBox(error)}
+        <div style={row}>
+          <button type="submit" style={primary} disabled={busy}>{busy ? L("Guardando…","Saving…") : L("Guardar","Save")}</button>
+          <button type="button" style={ghost} onClick={close}>{L("Cancelar","Cancel")}</button>
+        </div>
+      </form>)}
+
+      {removing && modal(<>
+        <p style={{ fontSize:14, marginBottom:8 }}>{L("¿Eliminar la sesión","Delete session")} “{removing.name}”?</p>
+        <p style={{ fontSize:12, color:G.textSec, marginBottom:16 }}>{L("Esta acción no se puede deshacer.","This cannot be undone.")}</p>
+        {error && errorBox(error)}
+        <div style={row}>
+          <button style={danger} disabled={busy} onClick={() => mutate(api.deleteSession(removing.id), () => { setList(l => l.filter(s => s.id !== removing.id)); setRemoving(null); setOpenId(null); })}>{busy ? L("Eliminando…","Deleting…") : L("Eliminar","Delete")}</button>
+          <button style={ghost} onClick={close}>{L("Cancelar","Cancel")}</button>
+        </div>
+      </>)}
+    </div>
+  );
+}
