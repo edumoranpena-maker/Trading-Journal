@@ -740,6 +740,7 @@ const USE_SUPABASE = true;
 import { useTrades } from "./hooks/useTrades";
 import { TrackRecordPage, buildTrackRecordData, paginateRows, periodDisplayName, TR_PAGE_W, TR_PAGE_H } from "./components/TrackRecord";
 import { captureNode, downloadCanvasPNG, canvasesToPDF, reportFileName } from "./lib/reportExport";
+import Backtesting from "./components/Backtesting";
 
 // ─── Design tokens (dark default — overridden reactively in App) ──────────────
 let G = makeTokens("dark");
@@ -4037,6 +4038,7 @@ export default function App() {
     {id:"analisis",  label:T("Stats")},
     {id:"analytics", label:T("Analytics")},
     {id:"reportes",  label:T("Reportes")},
+    {id:"backtesting", label:"Backtesting"},
   ];
   // Mock accounts — trades are not tagged by account yet, so this is UI-only.
   const ACCOUNTS = [
@@ -5395,6 +5397,7 @@ export default function App() {
         )}
 
         {/* ══════════ REPORTES ═════════════════════════════════════════════ */}
+        {tab === "backtesting" && <Backtesting G={G} lang={lang}/>}
         {tab === "reportes" && <ReportesTab trades={trades} setExportModal={setExportModal} setImportModal={setImportModal} importFeedback={importFeedback} setImportFeedback={setImportFeedback}/>}
 
       </main>
