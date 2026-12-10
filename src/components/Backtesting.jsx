@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from "react";
 import * as api from "../services/backtestingService";
+import BacktestingRules from "./BacktestingRules";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const SECTIONS = ["Rules","Journal","Performance","Evaluation"];
-const EMPTY = { name:"", trading_system:"", system_version:"", asset:"", rules_plan:"", start_date:"", end_date:"", to_present:false };
+const EMPTY = { name:"", trading_system:"", system_version:"", asset:"", start_date:"", end_date:"", to_present:false };
 
 export default function Backtesting({ G, lang }) {
   const L = (es, en) => lang === "en" ? en : es;
@@ -44,7 +45,7 @@ export default function Backtesting({ G, lang }) {
   function save(e) {
     e.preventDefault();
     const f = { ...form, end_date: form.to_present ? null : form.end_date };
-    if (["name","trading_system","system_version","asset","rules_plan"].some(k => !f[k].trim()) || !f.start_date || (!f.to_present && !f.end_date))
+    if (["name","trading_system","system_version","asset"].some(k => !f[k].trim()) || !f.start_date || (!f.to_present && !f.end_date))
       return setError(L("Completa todos los campos.", "Fill in every field."));
     if (f.start_date > today() || (f.end_date && f.end_date > today()))
       return setError(L("El periodo no puede estar en el futuro.", "The period cannot be in the future."));
@@ -127,10 +128,9 @@ export default function Backtesting({ G, lang }) {
             {SECTIONS.map(n => <button key={n} onClick={() => setSection(n)} aria-current={section === n ? "page" : undefined}
               style={{ border:"none", borderRadius:999, padding:"9px 18px", cursor:"pointer", fontSize:13, background:section === n ? G.surfaceHov : G.surface, color:section === n ? G.textPrimary : G.textMuted }}>{n}</button>)}
           </nav>
-          <div style={card}>
-            {section === "Rules" && <p style={{ fontSize:12, whiteSpace:"pre-wrap", overflowWrap:"anywhere", marginBottom:14 }}>{open.rules_plan}</p>}
-            <p style={{ fontSize:12, color:G.textMuted }}>{section}: {L("disponible en una próxima fase.","coming in a later phase.")}</p>
-          </div>
+          {section === "Rules"
+            ? <BacktestingRules key={open.id} G={G} lang={lang} sessionId={open.id} onSaved={at => setList(l => l.map(s => s.id === open.id ? { ...s, updated_at:at } : s))}/>
+            : <div style={card}><p style={{ fontSize:12, color:G.textMuted }}>{section}: {L("disponible en una próxima fase.","coming in a later phase.")}</p></div>}
         </>
       : <>
           <div style={{ ...row, justifyContent:"space-between", marginBottom:16 }}>
@@ -164,8 +164,6 @@ export default function Backtesting({ G, lang }) {
         </>)}
         {group(L("Configuración","Setup"), <>
           {field("system_version", L("Versión del sistema","System version"), { placeholder:"v1.0" })}
-          <label style={{ gridColumn:"1 / -1" }}><span style={lbl}>{L("Reglas y plan","Rules and plan")}</span>
-            <textarea rows={4} value={form.rules_plan} onChange={e => setForm({ ...form, rules_plan:e.target.value })} style={{ ...inp, resize:"vertical" }}/></label>
         </>)}
         {error && errorBox(error)}
         <div style={row}>
