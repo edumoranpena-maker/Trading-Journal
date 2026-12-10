@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import * as api from "../services/backtestingService";
 import BacktestingRules from "./BacktestingRules";
 import BacktestingJournal from "./BacktestingJournal";
+import SessionShell from "./SessionShell";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const SECTIONS = ["Rules","Journal","Performance","Evaluation"];
@@ -105,15 +106,16 @@ export default function Backtesting({ G, lang, TradeForm }) {
   const newButton = <button style={primary} onClick={() => setForm({ ...EMPTY })}>+ {L("Nueva Sesión","New Session")}</button>;
 
   return (
-    <div className="fade-up">
+    <div className={open ? undefined : "fade-up"}>
       {loading ? <p role="status" style={{ ...row, justifyContent:"center", padding:56, color:G.textSec, fontSize:12 }}>
           <span style={{ width:16, height:16, borderRadius:"50%", border:`2px solid ${G.border}`, borderTopColor:G.accent, animation:"spin 0.8s linear infinite" }}/>
           {L("Cargando sesiones…","Loading sessions…")}</p>
       : loadError ? <>{errorBox(loadError)}<button style={ghost} onClick={load}>{L("Reintentar","Retry")}</button></>
-      : open ? <>
+      : open ? <SessionShell key={open.id} G={G} lang={lang} title={open.name} sections={SECTIONS} section={section} onSection={setSection}
+          onBack={() => { setOpenId(null); setError(null); }} details={<>
           <button style={{ ...ghost, marginBottom:12 }} onClick={() => { setOpenId(null); setError(null); }}>← {L("Sesiones","Sessions")}</button>
           {error && !form && !removing && errorBox(error)}
-          <div style={{ ...card, marginBottom:12 }}>
+          <div style={{ ...card, marginBottom:4 }}>
             <div style={{ ...row, justifyContent:"space-between", marginBottom:14 }}>
               <h1 style={{ fontSize:20, fontWeight:500, overflowWrap:"anywhere" }}>{open.name}</h1>{badge(open)}
             </div>
@@ -125,16 +127,13 @@ export default function Backtesting({ G, lang, TradeForm }) {
               <button style={danger} onClick={() => { setError(null); setRemoving(open); }}>{L("Eliminar","Delete")}</button>
             </div>
           </div>
-          <nav className="tabs-scroll" style={{ gap:4, marginBottom:12 }}>
-            {SECTIONS.map(n => <button key={n} onClick={() => setSection(n)} aria-current={section === n ? "page" : undefined}
-              style={{ border:"none", borderRadius:999, padding:"9px 18px", cursor:"pointer", fontSize:13, background:section === n ? G.surfaceHov : G.surface, color:section === n ? G.textPrimary : G.textMuted }}>{n}</button>)}
-          </nav>
+          </>}>
           {section === "Rules"
             ? <BacktestingRules key={open.id} G={G} lang={lang} sessionId={open.id} onSaved={at => setList(l => l.map(s => s.id === open.id ? { ...s, updated_at:at } : s))}/>
             : section === "Journal"
             ? <BacktestingJournal key={open.id} G={G} lang={lang} session={open} TradeForm={TradeForm} onChanged={(n, at) => setList(l => l.map(s => s.id === open.id ? { ...s, trades_count:n, updated_at:at } : s))}/>
             : <div style={card}><p style={{ fontSize:12, color:G.textMuted }}>{section}: {L("disponible en una próxima fase.","coming in a later phase.")}</p></div>}
-        </>
+        </SessionShell>
       : <>
           <div style={{ ...row, justifyContent:"space-between", marginBottom:16 }}>
             <div>
