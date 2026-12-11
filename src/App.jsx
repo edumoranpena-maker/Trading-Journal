@@ -743,6 +743,7 @@ import { captureNode, downloadCanvasPNG, canvasesToPDF, reportFileName } from ".
 import Backtesting from "./components/Backtesting";
 import { useLocation, useNavigate } from "react-router";
 import { PATHS, parsePath } from "./routes";
+import { usePersistentState, useDraftState, freshUI, enterSection, leaveSection, touchSection, setUI, dropUI, setLastSection, getLastSection, restoreScroll } from "./lib/persist";
 
 // ─── Design tokens (dark default — overridden reactively in App) ──────────────
 let G = makeTokens("dark");
@@ -2240,7 +2241,7 @@ function TradeTable({ trades, onDelete, onEdit, showDelete=true }) {
 }
 
 // `backtest`: mismo formulario para el Journal de Backtesting.
-function TradeForm({ initial, onSave, onCancel, backtest, saving }) {
+function TradeForm({ initial, onSave, onCancel, backtest, saving, draftId }) {
   const { T } = useContext(SettingsCtx);
   const todayISO = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
   const empty = { date: todayISO, hora:"09:30", pair:"", sesion:"New York", capital:"", rr:"", setup:"IOF", ejecutado:true, validez:3, confluencias:[], estado_mental:"", link:"", direction:null };
@@ -2250,7 +2251,10 @@ function TradeForm({ initial, onSave, onCancel, backtest, saving }) {
   // existing edit flow has always passed. A plain `initial || empty` would
   // have silently dropped every other field (date, pair, ejecutado...) the
   // moment a partial object was passed instead of replaced-or-nothing.
-  const [f, setF] = useState(() => ({ ...empty, ...(backtest ? { ejecutado:null, modelo:"" } : {}), ...initial }));
+  const makeInitial = () => ({ ...empty, ...(backtest ? { ejecutado:null, modelo:"" } : {}), ...initial });
+  const [f, setF, dr] = useDraftState(draftId || `trade:${initial?.id ?? "new"}`, initial, makeInitial);
+  const finish = async r => { if ((await r) !== false) dr.clear(); };   // el borrador solo se borra si Supabase guardó
+  const cancel = () => { if (dr.dirty && !window.confirm(T("¿Descartar los cambios sin guardar?"))) return; dr.clear(); onCancel(); };
   const [formError, setFormError] = useState("");
   const inp = { background:G.bg, border:`1px solid ${G.border}`, borderRadius:6, padding:"8px 11px", color:G.textPrimary, fontSize:11, fontFamily:G.fontMono, width:"100%", outline:"none" };
   const lbl = { fontSize:9, color:G.textSec, textTransform:"uppercase", letterSpacing:"0.12em", display:"block", marginBottom:4, fontFamily:G.fontDisplay };
@@ -2263,11 +2267,16 @@ function TradeForm({ initial, onSave, onCancel, backtest, saving }) {
     if(!Number.isFinite(capital)||capital<0||(rr!==null&&!Number.isFinite(rr))) return setFormError("Capital o R:R no válidos (usa punto decimal).");
     if(!f.ejecutado) return setFormError("Indica Ejecutado: Sí, No o No entry.");
     setFormError("");
-    onSave({...f, pair:f.pair.trim(), hora:f.hora||null, modelo:(f.modelo||"").trim(), capital, rr});
+    finish(onSave({...f, pair:f.pair.trim(), hora:f.hora||null, modelo:(f.modelo||"").trim(), capital, rr}));
   }
-  function submit(){if(backtest){submitBacktest();return;}if(!f.date||!f.pair||f.capital===""||f.rr==="")return;const capital=parseFloat(f.capital),rr=parseFloat(f.rr);if(isNaN(capital)||isNaN(rr))return;const pnl=parseFloat((rr*capital).toFixed(2));onSave({...f,capital,rr,pnl,mercado:detectMercado(f.pair),id:f.id||Date.now()});}
+  function submit(){if(backtest){submitBacktest();return;}if(!f.date||!f.pair||f.capital===""||f.rr==="")return;const capital=parseFloat(f.capital),rr=parseFloat(f.rr);if(isNaN(capital)||isNaN(rr))return;const pnl=parseFloat((rr*capital).toFixed(2));finish(onSave({...f,capital,rr,pnl,mercado:detectMercado(f.pair),id:f.id||Date.now()}));}
   return (
     <div className="fade-up" style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:20, marginBottom:18 }}>
+      {(dr.restored || dr.pending) && <div role="status" style={{ background:G.yellowDim, color:G.yellow, borderRadius:10, padding:"10px 14px", fontSize:11, marginBottom:12, display:"flex", flexWrap:"wrap", gap:10, alignItems:"center" }}>
+        <span style={{ flex:"1 1 220px" }}>{dr.pending ? T("Hay un borrador, pero este registro cambió después de guardarlo.") : T("Borrador sin guardar recuperado. Está solo en este dispositivo, no en Supabase.")}</span>
+        {dr.pending && <button onClick={dr.keep} style={{ background:"none", border:"none", color:G.yellow, cursor:"pointer", fontSize:11, textDecoration:"underline" }}>{T("Restaurar borrador")}</button>}
+        <button onClick={() => { if (window.confirm(T("¿Descartar el borrador?"))) dr.discard(); }} style={{ background:"none", border:"none", color:G.yellow, cursor:"pointer", fontSize:11, textDecoration:"underline" }}>{T("Descartar borrador")}</button>
+      </div>}
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(138px,1fr))", gap:10 }}>
         <div><label style={lbl}>{T("Fecha")}</label><input type="date" value={f.date} onChange={set("date")} style={inp}/></div>
         <div><label style={lbl}>{T("Hora")}</label><input type="time" value={f.hora} onChange={set("hora")} style={inp}/></div>
@@ -2288,7 +2297,7 @@ function TradeForm({ initial, onSave, onCancel, backtest, saving }) {
       <div style={{ display:"flex", gap:10, marginTop:14 }}>
       {formError && <div role="alert" style={{ color:G.red, fontSize:11, marginTop:10 }}>{formError}</div>}
         <button onClick={submit} disabled={saving} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 }}>{(backtest?initial?.id:initial)?T("Actualizar"):T("Guardar")}</button>
-        <button onClick={onCancel} style={{ background:"none", border:`1px solid ${G.border}`, color:G.textSec, borderRadius:7, padding:"10px 16px", cursor:"pointer", fontSize:11 }}>{T("Cancelar")}</button>
+        <button onClick={cancel} style={{ background:"none", border:`1px solid ${G.border}`, color:G.textSec, borderRadius:7, padding:"10px 16px", cursor:"pointer", fontSize:11 }}>{T("Cancelar")}</button>
       </div>
     </div>
   );
@@ -3934,16 +3943,47 @@ export default function App() {
   const navigate = useNavigate();
   const tab = parsePath(pathname).tab;
   // Lee window.location para no depender de un pathname antiguo dentro de efectos.
-  const setTab = id => { if (window.location.pathname !== PATHS[id]) navigate(PATHS[id]); };
-  useEffect(() => { if (pathname === "/") navigate(PATHS.dashboard, { replace:true }); }, [pathname, navigate]);
+  const { search } = useLocation();
+  // Al volver a una sección se abre donde se dejó (si no caducó); tocar la activa va a su inicio.
+  const sectionPath = id => {
+    const p = window.location.pathname + window.location.search;
+    const saved = freshUI(id)?.path;
+    return parsePath(window.location.pathname).tab === id || !saved || parsePath(saved.split("?")[0]).tab !== id ? PATHS[id] : saved;
+  };
+  const setTab = id => { const to = sectionPath(id); if (window.location.pathname + window.location.search !== to) navigate(to); };
+  const [epoch, setEpoch] = useState(0);   // remonta la sección cuando caduca con la app en segundo plano
+  const entered = useRef(null);
+  if (tab && entered.current !== tab) { enterSection(tab); entered.current = tab; }  // descarta el estado caducado antes de montar
+  useEffect(() => { if (pathname === "/") navigate(sectionPath(getLastSection() || "dashboard"), { replace:true }); }, [pathname, navigate]);
+  useEffect(() => {   // abandonar, latido y reanudar
+    if (!tab) return;
+    enterSection(tab); setLastSection(tab);
+    const beat = setInterval(() => touchSection(tab), 30000);
+    const onVis = () => {
+      if (document.visibilityState === "hidden") return leaveSection(tab);
+      if (!freshUI(tab)) { dropUI(tab); navigate(PATHS[tab], { replace:true }); setEpoch(e => e + 1); } // pasaron más de 30 min
+      enterSection(tab);
+    };
+    document.addEventListener("visibilitychange", onVis); window.addEventListener("pagehide", onVis);
+    return () => { clearInterval(beat); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("pagehide", onVis); leaveSection(tab); };
+  }, [tab]);
+  useEffect(() => { if (tab) setUI(tab, { path:pathname + search }); }, [tab, pathname, search]);
+  useEffect(() => {   // scroll de cada pantalla
+    if (!tab) return;
+    let timer;
+    const rec = () => { clearTimeout(timer); timer = setTimeout(() => setUI(tab, s => ({ scroll:{ ...s.scroll, [pathname]:Math.round(window.scrollY) } })), 200); };
+    window.addEventListener("scroll", rec, { passive:true });
+    return () => { clearTimeout(timer); window.removeEventListener("scroll", rec); };
+  }, [tab, pathname]);
+  useEffect(() => restoreScroll(freshUI(tab)?.scroll?.[pathname]), [tab]);
   const [tf,         setTf]        = useState("monthly");
   const [tfPeriod,   setTfPeriod]  = useState("");
   const [account,    setAccount]   = useState(() => loadSettings().account || "main");
   const [avatar,     setAvatarState] = useState(loadAvatar);
   const setAvatar = v => { setAvatarState(v); saveAvatar(v); };
   const [profileOpen, setProfileOpen] = useState(false);
-  const [addOpen,    setAddOpen]   = useState(false);
-  const [editTrade,  setEditTrade] = useState(null);
+  const [addOpen,    setAddOpen]   = usePersistentState("trades", "addOpen", false);
+  const [editTrade,  setEditTrade] = usePersistentState("trades", "editTrade", null);
   // Contexto del bridge con xPlannation: solo tiene valor cuando el
   // formulario de Nuevo Trade fue abierto por un "trade:open-form" válido
   // recibido por postMessage. Mientras sea null, todo el flujo de Nuevo
@@ -4164,20 +4204,22 @@ export default function App() {
   async function addTrade(t) {
     setOpError(null);
     const { data, error: err } = await addTradeAsync(t);
-    if (err) { setOpError(err); return; } // INSERT falló: NO se envía trade:saved, formulario sigue abierto — comportamiento actual intacto, y sin toast de éxito
+    if (err) { setOpError(err); return false; } // INSERT falló: NO se envía trade:saved, formulario sigue abierto — comportamiento actual intacto, y sin toast de éxito
     setAddOpen(false);
     if (bridgeContext) {
       sendTradeSaved(data);
       setBridgeContext(null);
     }
     showToast(T("Trade registrado correctamente"));
+    return true;
   }
 
   async function updateTrade(t) {
     setOpError(null);
     const { error: err } = await updateTradeAsync(t.id, t);
-    if (err) setOpError(err);
-    else setEditTrade(null);
+    if (err) { setOpError(err); return false; }
+    setEditTrade(null);
+    return true;
   }
 
   async function deleteTrade(id) {
@@ -4287,7 +4329,7 @@ export default function App() {
         </div>
       </div>
 
-      <main className="page-pad" style={{ maxWidth:1380, margin:"0 auto" }}>
+      <main key={epoch} className="page-pad" style={{ maxWidth:1380, margin:"0 auto" }}>
         {!tab && pathname !== "/" && <div style={{ textAlign:"center", padding:"56px 20px" }}>
           <p style={{ color:G.textSec, fontSize:13, marginBottom:14 }}>Esta página no existe.</p>
           <button onClick={() => setTab("dashboard")} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontSize:12 }}>Ir a Overview</button>
