@@ -1,5 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
+import { usePersistentState } from "../lib/persist";
 
 const PULL_TOUCH = 90;   // px que hay que arrastrar para expandir
 const PULL_WHEEL = 140;  // equivalente con rueda o trackpad
@@ -18,7 +19,7 @@ export default function SessionShell({ G, lang, title, details, sections, sectio
     try { return suspended && JSON.parse(sessionStorage.getItem(memoryKey)) || { y:0, collapsed:false }; }
     catch { return { y:0, collapsed:false }; }
   });
-  const [collapsed, setCollapsed] = useState(memory.collapsed);
+  const [collapsed, setCollapsed] = usePersistentState("backtesting", `collapsed:${memoryKey}`, memory.collapsed);
   const y = useRef(memory.y);
   const wasSuspended = useRef(suspended);
   const [top, setTop] = useState(appBarsHeight);

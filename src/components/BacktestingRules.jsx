@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { fetchRules, saveRules } from "../services/backtestingService";
+import { getDraft, saveDraft, dropDraft } from "../lib/persist";
 
 const EMPTY = { strategy_description:"", market_conditions:"", execution:"", risk:{}, market_checklist:[], execution_checklist:[] };
-// Ediciones sin guardar por sesión: no se pierden al cambiar de pestaña.
-const drafts = new Map();
-window.addEventListener("beforeunload", e => { if (drafts.size) { e.preventDefault(); e.returnValue = ""; } });
+// Los borradores viven en localStorage (lib/persist): sobreviven a recargas y no caducan.
+const draftId = sessionId => `rules:${sessionId}`;
 // Las escrituras van en cola para que una respuesta antigua no pise a una nueva.
 let queue = Promise.resolve();
 const persist = (id, value) => (queue = queue.then(() => saveRules(id, value)));
@@ -22,6 +22,7 @@ export default function BacktestingRules({ G, lang, sessionId, onSaved }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const confirmed = useRef(null);
+  const [stale, setStale] = useState(null);
   const seq = useRef(0);
 
   const load = useCallback(async () => {
@@ -29,9 +30,11 @@ export default function BacktestingRules({ G, lang, sessionId, onSaved }) {
     await queue;
     const { data, error } = await fetchRules(sessionId);
     if (error) return setError(error);
-    confirmed.current = { ...EMPTY, ...data };
-    setRules(confirmed.current);
-    setDraft(drafts.get(sessionId) || null);
+    const saved = { ...EMPTY, ...data };
+    confirmed.current = saved; setRules(saved);
+    const d = getDraft(draftId(sessionId));
+    // Un borrador hecho sobre otra versión guardada no se aplica sin permiso del usuario.
+    if (d && d.base === (saved.updated_at || "")) setDraft(d.value); else { setStale(d); setDraft(null); }
   }, [sessionId]);
   useEffect(() => { load(); }, [load]);
 
@@ -48,9 +51,10 @@ export default function BacktestingRules({ G, lang, sessionId, onSaved }) {
 
   const change = patch => {
     const next = { ...draft, ...patch };
-    drafts.set(sessionId, next); setDraft(next);
+    saveDraft(draftId(sessionId), confirmed.current.updated_at || "", next); setDraft(next);
   };
-  const stopEditing = () => { drafts.delete(sessionId); setDraft(null); setError(null); };
+  const stopEditing = () => { dropDraft(draftId(sessionId)); setDraft(null); setStale(null); setError(null); };
+  const cancel = () => { if (getDraft(draftId(sessionId)) && !window.confirm(L("¿Descartar los cambios sin guardar?", "Discard unsaved changes?"))) return; stopEditing(); };
 
   async function save() {
     setBusy(true); setError(null);
@@ -136,6 +140,10 @@ export default function BacktestingRules({ G, lang, sessionId, onSaved }) {
         {!editing && <button type="button" style={ghost} onClick={() => { setError(null); setDraft(rules); }}>Edit</button>}
       </div>
       {!editing && errorBox}
+      {!editing && stale && <div role="status" style={{ background:G.yellowDim, color:G.yellow, borderRadius:10, padding:"10px 14px", fontSize:11, marginBottom:10 }}>
+        {L("Hay un borrador sin guardar de una versión anterior de estas reglas.", "There is an unsaved draft of an older version of these rules.")}{" "}
+        <button type="button" style={{ ...bare, color:G.yellow, textDecoration:"underline", fontSize:11 }} onClick={() => { setDraft(stale.value); setStale(null); }}>{L("Recuperar", "Restore")}</button>{" · "}
+        <button type="button" style={{ ...bare, color:G.yellow, textDecoration:"underline", fontSize:11 }} onClick={() => { if (window.confirm(L("¿Descartar el borrador?", "Discard the draft?"))) stopEditing(); }}>{L("Descartar", "Discard")}</button></div>}
       {section("Strategy Description", "strategy_description", null, L("Lógica general de la estrategia…","Overall strategy logic…"))}
       {section("Market Conditions", "market_conditions", "market_checklist", L("Condiciones para validar contexto y setup…","Conditions that validate context and setup…"))}
       {section("Execution", "execution", "execution_checklist", L("Confirmaciones, entrada, SL, TP…","Confirmations, entry, SL, TP…"))}
@@ -153,7 +161,7 @@ export default function BacktestingRules({ G, lang, sessionId, onSaved }) {
     {editing && <div style={{ position:"sticky", bottom:0, background:G.bg, padding:"10px 0" }}>
       {errorBox}
       <div style={{ display:"flex", justifyContent:"flex-end", gap:10 }}>
-        <button type="button" style={ghost} onClick={stopEditing}>Cancel</button>
+        <button type="button" style={ghost} onClick={cancel}>Cancel</button>
         <button type="button" style={primary} onClick={save}>{busy ? L("Guardando…","Saving…") : "Save"}</button>
       </div>
     </div>}

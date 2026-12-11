@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import * as api from "../services/backtestingService";
 import BacktestingRules from "./BacktestingRules";
 import BacktestingJournal from "./BacktestingJournal";
 import SessionShell from "./SessionShell";
 import BacktestingTradeDocument from "./BacktestingTradeDocument";
+import { getDraft, saveDraft, dropDraft } from "../lib/persist";
 import { useLocation, useNavigate } from "react-router";
 import { PATHS, SECTION_SLUGS, parsePath, sessionPath, tradePath } from "../routes";
 
@@ -45,7 +46,21 @@ export default function Backtesting({ G, lang, TradeForm }) {
   useEffect(() => { setForm(null); setRemoving(null); setError(null); }, [openId]);
   useEffect(() => { if (openId && !slug) navigate(sessionPath(openId), { replace:true, state:location.state }); }, [openId, slug]);
 
-  const close = () => { if (!busy) { setForm(null); setRemoving(null); setError(null); } };
+  // Borrador del formulario de sesión: se guarda al escribir y solo se borra al guardar o descartar.
+  const formBase = useRef(null), formKey = f => `session:${f.id || "new"}`;
+  const dirtyForm = () => form && JSON.stringify(form) !== JSON.stringify(formBase.current);
+  function openForm(base) {
+    const d = getDraft(formKey(base)), same = d && d.base === JSON.stringify(base);
+    formBase.current = { ...base };
+    setForm(d && (same || window.confirm(L("Hay un borrador de esta sesión de una versión anterior. ¿Recuperarlo?", "There is a draft from an older version of this session. Restore it?"))) ? d.value : { ...base });
+  }
+  useEffect(() => { if (form && dirtyForm()) saveDraft(formKey(form), JSON.stringify(formBase.current), form); }, [form]);
+  const closeForm = () => {
+    if (dirtyForm() && !window.confirm(L("¿Descartar los cambios sin guardar?", "Discard unsaved changes?"))) return;
+    if (form) dropDraft(formKey(form));
+    setForm(null); setError(null);
+  };
+  const close = () => { if (busy) return; if (form) closeForm(); else { setRemoving(null); setError(null); } };
   useEffect(() => {
     const onKey = e => { if (e.key === "Escape") close(); };
     document.addEventListener("keydown", onKey);
@@ -71,7 +86,7 @@ export default function Backtesting({ G, lang, TradeForm }) {
     if (f.end_date && f.end_date < f.start_date)
       return setError(L("La fecha final es anterior a la inicial.", "End date is before start date."));
     f.asset = f.asset.toUpperCase();
-    mutate(f.id ? api.updateSession(f.id, f) : api.createSession(f), row => { replace(row); setForm(null); });
+    mutate(f.id ? api.updateSession(f.id, f) : api.createSession(f), row => { replace(row); dropDraft(formKey(f)); setForm(null); });
   }
 
   const day = v => new Date(v.length === 10 ? `${v}T00:00:00` : v).toLocaleDateString(lang === "en" ? "en-US" : "es-ES", { day:"2-digit", month:"short", year:"numeric" });
@@ -120,7 +135,7 @@ export default function Backtesting({ G, lang, TradeForm }) {
   );
 
   const open = list.find(s => s.id === openId);
-  const newButton = <button style={primary} onClick={() => setForm({ ...EMPTY })}>+ {L("Nueva Sesión","New Session")}</button>;
+  const newButton = <button style={primary} onClick={() => openForm(EMPTY)}>+ {L("Nueva Sesión","New Session")}</button>;
 
   return (
     <div className={open ? undefined : "fade-up"}>
@@ -140,7 +155,7 @@ export default function Backtesting({ G, lang, TradeForm }) {
             <div style={{ ...row, marginTop:16 }}>
               <button style={primary} disabled={busy} onClick={() => mutate(api.updateSession(open.id, { status: open.status === "completed" ? "in_progress" : "completed" }), replace)}>
                 {open.status === "completed" ? L("Reabrir (In Progress)","Reopen (In Progress)") : L("Marcar como Completed","Mark as Completed")}</button>
-              <button style={ghost} onClick={() => { setError(null); setForm({ ...open }); }}>{L("Editar","Edit")}</button>
+              <button style={ghost} onClick={() => { setError(null); openForm(open); }}>{L("Editar","Edit")}</button>
               <button style={danger} onClick={() => { setError(null); setRemoving(open); }}>{L("Eliminar","Delete")}</button>
             </div>
           </div>
@@ -151,7 +166,7 @@ export default function Backtesting({ G, lang, TradeForm }) {
             ? <BacktestingJournal key={open.id} G={G} lang={lang} session={open} TradeForm={TradeForm} onOpen={openTrade} version={version} onChanged={(n, at) => setList(l => l.map(s => s.id === open.id ? { ...s, trades_count:n, updated_at:at } : s))}/>
             : <div style={card}><p style={{ fontSize:12, color:G.textMuted }}>{section}: {L("disponible en una próxima fase.","coming in a later phase.")}</p></div>}
         </SessionShell>
-        {tradeId && <BacktestingTradeDocument G={G} lang={lang} sessionId={open.id} tradeId={tradeId} TradeForm={TradeForm}
+        {tradeId && <BacktestingTradeDocument key={tradeId} G={G} lang={lang} sessionId={open.id} tradeId={tradeId} TradeForm={TradeForm}
           tab={new URLSearchParams(location.search).get("tab") || "data"} onTab={setDocTab} onClose={closeTrade}
           onSaved={row => { setVersion(v => v + 1); setList(l => l.map(s => s.id === open.id ? { ...s, updated_at:row.updated_at } : s)); }}/>}
         </>

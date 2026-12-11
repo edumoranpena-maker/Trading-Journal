@@ -1,12 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
 import { fetchTrades, saveTrade } from "../services/backtestingService";
+import { usePersistentState } from "../lib/persist";
 
 const EJEC = { yes:"Sí", no:"No", no_entry:"No entry" };
 
 export default function BacktestingJournal({ G, lang, session, TradeForm, onChanged, onOpen, version }) {
   const L = (es, en) => lang === "en" ? en : es;
   const [trades, setTrades] = useState(null);
-  const [form, setForm] = useState(null);   // null = cerrado
+  const [form, setForm] = usePersistentState("backtesting", `journalForm:${session.id}`, null);   // null = cerrado
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -21,10 +22,11 @@ export default function BacktestingJournal({ G, lang, session, TradeForm, onChan
     setBusy(true); setError(null);
     const { data, error } = await saveTrade(session.id, trade);
     setBusy(false);
-    if (error) return setError(error);
+    if (error) { setError(error); return false; }
     const next = [data, ...trades.filter(t => t.id !== data.id)]
       .sort((a, b) => `${b.date}${b.hora || ""}`.localeCompare(`${a.date}${a.hora || ""}`));
     setTrades(next); setForm(null); onChanged(next.length, data.updated_at);
+    return true;
   }
 
   const btn = { background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 };
@@ -38,7 +40,7 @@ export default function BacktestingJournal({ G, lang, session, TradeForm, onChan
   return <div>
     {errorBox}
     {form
-      ? <TradeForm key={form.id || "new"} backtest saving={busy} initial={form} onSave={save} onCancel={() => { setForm(null); setError(null); }}/>
+      ? <TradeForm key={form.id || "new"} draftId={`bt:${session.id}:new`} backtest saving={busy} initial={form} onSave={save} onCancel={() => { setForm(null); setError(null); }}/>
       : <div style={{ display:"flex", justifyContent:"flex-end", marginBottom:10 }}>
           <button style={btn} onClick={() => setForm({ pair:session.asset, date:trades[0]?.date || session.start_date })}>+ {L("Nuevo Trade","New Trade")}</button>
         </div>}

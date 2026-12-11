@@ -1,13 +1,14 @@
 // Adaptador de Backtesting: carga el trade, lo identifica y permite editarlo.
 import { useState, useEffect, useCallback } from "react";
 import TradeDocument from "./document/TradeDocument";
+import { usePersistentState } from "../lib/persist";
 import { fetchTrades, saveTrade } from "../services/backtestingService";
 
 export default function BacktestingTradeDocument({ G, lang, sessionId, tradeId, tab, onTab, onClose, TradeForm, onSaved }) {
   const L = (es, en) => lang === "en" ? en : es;
   const [trades, setTrades] = useState(null);
   const [error, setError] = useState(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = usePersistentState("backtesting", `editing:${tradeId}`, false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -15,7 +16,7 @@ export default function BacktestingTradeDocument({ G, lang, sessionId, tradeId, 
     const { data, error } = await fetchTrades(sessionId);
     if (error) setError(error); else setTrades(data);
   }, [sessionId]);
-  useEffect(() => { load(); setEditing(false); }, [load, tradeId]);
+  useEffect(() => { load(); }, [load]);
 
   const trade = trades?.find(t => t.id === tradeId);
   // Número según el orden en que se registraron.
@@ -26,9 +27,10 @@ export default function BacktestingTradeDocument({ G, lang, sessionId, tradeId, 
     setBusy(true); setError(null);
     const { data, error } = await saveTrade(sessionId, next);
     setBusy(false);
-    if (error) return setError(error);
+    if (error) { setError(error); return false; }
     setTrades(list => list.map(t => t.id === data.id ? data : t));
     setEditing(false); onSaved(data);
+    return true;
   }
 
   const message = text => <p style={{ fontSize:12, color:G.textSec, padding:20 }}>{text}</p>;
@@ -39,7 +41,7 @@ export default function BacktestingTradeDocument({ G, lang, sessionId, tradeId, 
     onEdit={trade && !editing ? () => setEditing(true) : null}>
     {!trades ? (error ? <div>{errorBox}{retry}</div> : message(L("Cargando trade…","Loading trade…")))
       : !trade ? message(L("Trade no encontrado. Usa la flecha para volver al Journal.","Trade not found. Use the arrow to return to the Journal."))
-      : editing ? <div>{errorBox}<TradeForm backtest saving={busy} onSave={save} onCancel={() => { setEditing(false); setError(null); }}
+      : editing ? <div>{errorBox}<TradeForm backtest draftId={`bt:${sessionId}:${tradeId}`} saving={busy} onSave={save} onCancel={() => { setEditing(false); setError(null); }}
           initial={{ ...trade, hora:trade.hora?.slice(0,5) || "", capital:String(trade.capital), rr:trade.rr ?? "" }}/></div>
       : null}
   </TradeDocument>;
