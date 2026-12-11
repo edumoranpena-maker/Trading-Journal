@@ -3,6 +3,8 @@ import * as api from "../services/backtestingService";
 import BacktestingRules from "./BacktestingRules";
 import BacktestingJournal from "./BacktestingJournal";
 import SessionShell from "./SessionShell";
+import { useLocation, useNavigate } from "react-router";
+import { PATHS, SECTION_SLUGS, parsePath, sessionPath } from "../routes";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const SECTIONS = ["Rules","Journal","Performance","Evaluation"];
@@ -15,8 +17,15 @@ export default function Backtesting({ G, lang, TradeForm }) {
   const [loadError, setLoadError] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [openId, setOpenId] = useState(null);
-  const [section, setSection] = useState(SECTIONS[0]);
+  // La sesión y el apartado abiertos salen de la URL.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { sessionId:openId, section:slug } = parsePath(location.pathname);
+  const section = SECTIONS[Math.max(0, SECTION_SLUGS.indexOf(slug))];
+  const setSection = name => navigate(sessionPath(openId, name.toLowerCase()), { replace:true, state:location.state });
+  const openSession = id => navigate(sessionPath(id), { state:{ from:PATHS.backtesting } });
+  // Si se llegó desde la lista, es un "atrás"; con enlace directo, va a la lista.
+  const toList = () => location.state?.from === PATHS.backtesting ? navigate(-1) : navigate(PATHS.backtesting, { replace:true });
   const [form, setForm] = useState(null);       // null = cerrado
   const [removing, setRemoving] = useState(null);
 
@@ -27,6 +36,8 @@ export default function Backtesting({ G, lang, TradeForm }) {
     setLoading(false);
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { setForm(null); setRemoving(null); setError(null); }, [openId]);
+  useEffect(() => { if (openId && !slug) navigate(sessionPath(openId), { replace:true, state:location.state }); }, [openId, slug]);
 
   const close = () => { if (!busy) { setForm(null); setRemoving(null); setError(null); } };
   useEffect(() => {
@@ -112,8 +123,8 @@ export default function Backtesting({ G, lang, TradeForm }) {
           {L("Cargando sesiones…","Loading sessions…")}</p>
       : loadError ? <>{errorBox(loadError)}<button style={ghost} onClick={load}>{L("Reintentar","Retry")}</button></>
       : open ? <SessionShell key={open.id} G={G} lang={lang} title={open.name} sections={SECTIONS} section={section} onSection={setSection}
-          onBack={() => { setOpenId(null); setError(null); }} details={<>
-          <button style={{ ...ghost, marginBottom:12 }} onClick={() => { setOpenId(null); setError(null); }}>← {L("Sesiones","Sessions")}</button>
+          onBack={toList} details={<>
+          <button style={{ ...ghost, marginBottom:12 }} onClick={toList}>← {L("Sesiones","Sessions")}</button>
           {error && !form && !removing && errorBox(error)}
           <div style={{ ...card, marginBottom:4 }}>
             <div style={{ ...row, justifyContent:"space-between", marginBottom:14 }}>
@@ -134,6 +145,10 @@ export default function Backtesting({ G, lang, TradeForm }) {
             ? <BacktestingJournal key={open.id} G={G} lang={lang} session={open} TradeForm={TradeForm} onChanged={(n, at) => setList(l => l.map(s => s.id === open.id ? { ...s, trades_count:n, updated_at:at } : s))}/>
             : <div style={card}><p style={{ fontSize:12, color:G.textMuted }}>{section}: {L("disponible en una próxima fase.","coming in a later phase.")}</p></div>}
         </SessionShell>
+      : openId ? <div style={{ ...card, textAlign:"center", padding:"48px 20px" }}>
+          <p style={{ fontSize:13, color:G.textSec, marginBottom:14 }}>{L("Sesión no encontrada.","Session not found.")}</p>
+          <button style={primary} onClick={toList}>{L("Volver a Backtesting","Back to Backtesting")}</button>
+        </div>
       : <>
           <div style={{ ...row, justifyContent:"space-between", marginBottom:16 }}>
             <div>
@@ -145,7 +160,7 @@ export default function Backtesting({ G, lang, TradeForm }) {
           {!list.length ? <div style={{ ...card, textAlign:"center", padding:"48px 20px" }}>
               <p style={{ fontSize:13, color:G.textSec, marginBottom:14 }}>{L("Todavía no tienes sesiones. Crea la primera para empezar.","No sessions yet. Create your first one.")}</p>{newButton}</div>
           : <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(min(100%,300px),1fr))", gap:10 }}>
-              {list.map(s => <button key={s.id} onClick={() => { setOpenId(s.id); setSection(SECTIONS[0]); }} style={{ ...card, cursor:"pointer", textAlign:"left", color:G.textPrimary, fontFamily:G.fontUI }}>
+              {list.map(s => <button key={s.id} onClick={() => openSession(s.id)} style={{ ...card, cursor:"pointer", textAlign:"left", color:G.textPrimary, fontFamily:G.fontUI }}>
                 <div style={{ ...row, justifyContent:"space-between", marginBottom:14 }}>
                   <span style={{ fontSize:15, fontWeight:500, overflowWrap:"anywhere" }}>{s.name}</span>{badge(s)}
                 </div>{facts(s)}</button>)}
@@ -179,7 +194,7 @@ export default function Backtesting({ G, lang, TradeForm }) {
         <p style={{ fontSize:12, color:G.textSec, marginBottom:16 }}>{L("Esta acción no se puede deshacer.","This cannot be undone.")}</p>
         {error && errorBox(error)}
         <div style={row}>
-          <button style={danger} disabled={busy} onClick={() => mutate(api.deleteSession(removing.id), () => { setList(l => l.filter(s => s.id !== removing.id)); setRemoving(null); setOpenId(null); })}>{busy ? L("Eliminando…","Deleting…") : L("Eliminar","Delete")}</button>
+          <button style={danger} disabled={busy} onClick={() => mutate(api.deleteSession(removing.id), () => { setList(l => l.filter(s => s.id !== removing.id)); setRemoving(null); toList(); })}>{busy ? L("Eliminando…","Deleting…") : L("Eliminar","Delete")}</button>
           <button style={ghost} onClick={close}>{L("Cancelar","Cancel")}</button>
         </div>
       </>)}
