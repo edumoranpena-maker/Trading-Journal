@@ -741,6 +741,8 @@ import { useTrades } from "./hooks/useTrades";
 import { TrackRecordPage, buildTrackRecordData, paginateRows, periodDisplayName, TR_PAGE_W, TR_PAGE_H } from "./components/TrackRecord";
 import { captureNode, downloadCanvasPNG, canvasesToPDF, reportFileName } from "./lib/reportExport";
 import Backtesting from "./components/Backtesting";
+import { useLocation, useNavigate } from "react-router";
+import { PATHS, parsePath } from "./routes";
 
 // ─── Design tokens (dark default — overridden reactively in App) ──────────────
 let G = makeTokens("dark");
@@ -3927,7 +3929,13 @@ export default function App() {
   } = useTrades(TRADES_OPTIONS);
 
   // ── UI state ──────────────────────────────────────────────────────────────
-  const [tab,        setTab]       = useState("dashboard");
+  // La pestaña activa sale de la URL (ver src/routes.js).
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const tab = parsePath(pathname).tab;
+  // Lee window.location para no depender de un pathname antiguo dentro de efectos.
+  const setTab = id => { if (window.location.pathname !== PATHS[id]) navigate(PATHS[id]); };
+  useEffect(() => { if (pathname === "/") navigate(PATHS.dashboard, { replace:true }); }, [pathname, navigate]);
   const [tf,         setTf]        = useState("monthly");
   const [tfPeriod,   setTfPeriod]  = useState("");
   const [account,    setAccount]   = useState(() => loadSettings().account || "main");
@@ -4280,6 +4288,10 @@ export default function App() {
       </div>
 
       <main className="page-pad" style={{ maxWidth:1380, margin:"0 auto" }}>
+        {!tab && pathname !== "/" && <div style={{ textAlign:"center", padding:"56px 20px" }}>
+          <p style={{ color:G.textSec, fontSize:13, marginBottom:14 }}>Esta página no existe.</p>
+          <button onClick={() => setTab("dashboard")} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontSize:12 }}>Ir a Overview</button>
+        </div>}
 
         {/* ══════════ DASHBOARD ════════════════════════════════════════════ */}
         {(tab === "dashboard" || tab === "analisis") && <PeriodCount count={filteredTrades.length}/>}
