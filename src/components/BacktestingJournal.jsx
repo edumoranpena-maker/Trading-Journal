@@ -3,7 +3,7 @@ import { fetchTrades, saveTrade } from "../services/backtestingService";
 
 const EJEC = { yes:"Sí", no:"No", no_entry:"No entry" };
 
-export default function BacktestingJournal({ G, lang, session, TradeForm, onChanged }) {
+export default function BacktestingJournal({ G, lang, session, TradeForm, onChanged, onOpen, version }) {
   const L = (es, en) => lang === "en" ? en : es;
   const [trades, setTrades] = useState(null);
   const [form, setForm] = useState(null);   // null = cerrado
@@ -15,7 +15,7 @@ export default function BacktestingJournal({ G, lang, session, TradeForm, onChan
     const { data, error } = await fetchTrades(session.id);
     if (error) setError(error); else setTrades(data);
   }, [session.id]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, version]);
 
   async function save(trade) {
     setBusy(true); setError(null);
@@ -27,7 +27,6 @@ export default function BacktestingJournal({ G, lang, session, TradeForm, onChan
     setTrades(next); setForm(null); onChanged(next.length, data.updated_at);
   }
 
-  const open = t => { setError(null); setForm({ ...t, hora:t.hora?.slice(0,5) || "", capital:String(t.capital), rr:t.rr ?? "" }); };
   const btn = { background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 };
   const errorBox = error && <div role="alert" style={{ background:G.redDim, color:G.red, borderRadius:10, padding:14, fontSize:12, marginBottom:10 }}>{error}</div>;
   const tone = v => v > 0 ? G.accent : v < 0 ? G.red : G.textSec;
@@ -50,7 +49,7 @@ export default function BacktestingJournal({ G, lang, session, TradeForm, onChan
             <th key={h} style={{ textAlign:"left", padding:"6px 8px", fontSize:9, fontWeight:500, color:G.textMuted, textTransform:"uppercase", letterSpacing:"0.12em" }}>{h}</th>)}</tr></thead>
           <tbody>{trades.map(t => {
             const cell = { padding:"10px 8px", borderTop:`1px solid ${G.border}` };
-            return <tr key={t.id} tabIndex={0} onClick={() => open(t)} onKeyDown={e => e.key === "Enter" && open(t)} style={{ cursor:"pointer" }}>
+            return <tr key={t.id} tabIndex={0} onClick={() => onOpen(t)} onKeyDown={e => e.key === "Enter" && onOpen(t)} style={{ cursor:"pointer" }}>
               <td style={cell}>{t.date}</td><td style={cell}>{t.pair}</td><td style={cell}>{t.sesion}</td><td style={cell}>{t.setup}</td>
               <td style={cell}>{EJEC[t.ejecutado]}</td>
               <td className="num" style={{ ...cell, color:tone(t.rr) }}>{t.rr == null ? "—" : `${Number(t.rr).toFixed(2)}R`}</td>

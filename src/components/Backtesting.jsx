@@ -3,8 +3,9 @@ import * as api from "../services/backtestingService";
 import BacktestingRules from "./BacktestingRules";
 import BacktestingJournal from "./BacktestingJournal";
 import SessionShell from "./SessionShell";
+import BacktestingTradeDocument from "./BacktestingTradeDocument";
 import { useLocation, useNavigate } from "react-router";
-import { PATHS, SECTION_SLUGS, parsePath, sessionPath } from "../routes";
+import { PATHS, SECTION_SLUGS, parsePath, sessionPath, tradePath } from "../routes";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const SECTIONS = ["Rules","Journal","Performance","Evaluation"];
@@ -20,9 +21,14 @@ export default function Backtesting({ G, lang, TradeForm }) {
   // La sesión y el apartado abiertos salen de la URL.
   const location = useLocation();
   const navigate = useNavigate();
-  const { sessionId:openId, section:slug } = parsePath(location.pathname);
+  const { sessionId:openId, section:slug, tradeId } = parsePath(location.pathname);
   const section = SECTIONS[Math.max(0, SECTION_SLUGS.indexOf(slug))];
   const setSection = name => navigate(sessionPath(openId, name.toLowerCase()), { replace:true, state:location.state });
+  const [version, setVersion] = useState(0);   // recarga el Journal tras editar
+  const journalPath = sessionPath(openId, "journal");
+  const openTrade = t => navigate(tradePath(openId, t.id), { state:{ from:journalPath } });
+  const closeTrade = () => location.state?.from === journalPath ? navigate(-1) : navigate(journalPath, { replace:true });
+  const setDocTab = id => navigate(location.pathname + (id === "data" ? "" : `?tab=${id}`), { replace:true, state:location.state });
   const openSession = id => navigate(sessionPath(id), { state:{ from:PATHS.backtesting } });
   // Si se llegó desde la lista, es un "atrás"; con enlace directo, va a la lista.
   const toList = () => location.state?.from === PATHS.backtesting ? navigate(-1) : navigate(PATHS.backtesting, { replace:true });
@@ -122,7 +128,7 @@ export default function Backtesting({ G, lang, TradeForm }) {
           <span style={{ width:16, height:16, borderRadius:"50%", border:`2px solid ${G.border}`, borderTopColor:G.accent, animation:"spin 0.8s linear infinite" }}/>
           {L("Cargando sesiones…","Loading sessions…")}</p>
       : loadError ? <>{errorBox(loadError)}<button style={ghost} onClick={load}>{L("Reintentar","Retry")}</button></>
-      : open ? <SessionShell key={open.id} G={G} lang={lang} title={open.name} sections={SECTIONS} section={section} onSection={setSection}
+      : open ? <><SessionShell key={open.id} memoryKey={`px-journal:${open.id}`} suspended={!!tradeId} G={G} lang={lang} title={open.name} sections={SECTIONS} section={section} onSection={setSection}
           onBack={toList} details={<>
           <button style={{ ...ghost, marginBottom:12 }} onClick={toList}>← {L("Sesiones","Sessions")}</button>
           {error && !form && !removing && errorBox(error)}
@@ -142,9 +148,13 @@ export default function Backtesting({ G, lang, TradeForm }) {
           {section === "Rules"
             ? <BacktestingRules key={open.id} G={G} lang={lang} sessionId={open.id} onSaved={at => setList(l => l.map(s => s.id === open.id ? { ...s, updated_at:at } : s))}/>
             : section === "Journal"
-            ? <BacktestingJournal key={open.id} G={G} lang={lang} session={open} TradeForm={TradeForm} onChanged={(n, at) => setList(l => l.map(s => s.id === open.id ? { ...s, trades_count:n, updated_at:at } : s))}/>
+            ? <BacktestingJournal key={open.id} G={G} lang={lang} session={open} TradeForm={TradeForm} onOpen={openTrade} version={version} onChanged={(n, at) => setList(l => l.map(s => s.id === open.id ? { ...s, trades_count:n, updated_at:at } : s))}/>
             : <div style={card}><p style={{ fontSize:12, color:G.textMuted }}>{section}: {L("disponible en una próxima fase.","coming in a later phase.")}</p></div>}
         </SessionShell>
+        {tradeId && <BacktestingTradeDocument G={G} lang={lang} sessionId={open.id} tradeId={tradeId} TradeForm={TradeForm}
+          tab={new URLSearchParams(location.search).get("tab") || "data"} onTab={setDocTab} onClose={closeTrade}
+          onSaved={row => { setVersion(v => v + 1); setList(l => l.map(s => s.id === open.id ? { ...s, updated_at:row.updated_at } : s)); }}/>}
+        </>
       : openId ? <div style={{ ...card, textAlign:"center", padding:"48px 20px" }}>
           <p style={{ fontSize:13, color:G.textSec, marginBottom:14 }}>{L("Sesión no encontrada.","Session not found.")}</p>
           <button style={primary} onClick={toList}>{L("Volver a Backtesting","Back to Backtesting")}</button>
