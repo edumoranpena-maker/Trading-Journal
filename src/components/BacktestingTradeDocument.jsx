@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import TradeDocument from "./document/TradeDocument";
 import TradeDetails from "./document/TradeDetails";
+import { tickerOf } from "../lib/instrumentLogos";
 import { usePersistentState } from "../lib/persist";
 import { fetchTrades, saveTrade, deleteTrade } from "../services/backtestingService";
 
@@ -23,7 +24,7 @@ export default function BacktestingTradeDocument({ G, lang, sessionId, tradeId, 
   const trade = trades?.find(t => t.id === tradeId);
   // Número según el orden en que se registraron.
   const number = trade ? [...trades].sort((a, b) => a.created_at.localeCompare(b.created_at)).findIndex(t => t.id === tradeId) + 1 : 0;
-  const title = trade ? `Trade #${String(number).padStart(3, "0")} · ${trade.pair}` : "Trade";
+  const title = trade ? `Trade #${String(number).padStart(3, "0")} · ${tickerOf(trade.pair)}` : "Trade";
 
   async function save(next) {
     setBusy(true); setError(null);
