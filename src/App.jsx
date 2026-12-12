@@ -2257,7 +2257,7 @@ function TradeForm({ initial, onSave, onCancel, backtest, saving, draftId }) {
   // existing edit flow has always passed. A plain `initial || empty` would
   // have silently dropped every other field (date, pair, ejecutado...) the
   // moment a partial object was passed instead of replaced-or-nothing.
-  const makeInitial = () => ({ ...empty, ...(backtest ? { ejecutado:null, modelo:"" } : {}), ...initial });
+  const makeInitial = () => ({ ...empty, ...(backtest ? { ejecutado:"yes", modelo:"", mfe:"", mae:"" } : {}), ...initial });
   const [f, setF, dr] = useDraftState(draftId || `trade:${initial?.id ?? "new"}`, initial, makeInitial);
   const finish = async r => { if ((await r) !== false) dr.clear(); };   // el borrador solo se borra si Supabase guardó
   const cancel = () => { if (dr.dirty && !window.confirm(T("¿Descartar los cambios sin guardar?"))) return; dr.clear(); onCancel(); };
@@ -2267,16 +2267,45 @@ function TradeForm({ initial, onSave, onCancel, backtest, saving, draftId }) {
   const set = k => e => setF(p => ({ ...p, [k]: e.target.value }));
   function toggleConf(c){setF(p=>({...p,confluencias:p.confluencias.includes(c)?p.confluencias.filter(x=>x!==c):[...p.confluencias,c]}));}
   function submitBacktest(){
-    const noEntry=f.ejecutado==="no_entry";
-    const capital=Number(f.capital), rr=noEntry||String(f.rr).trim()===""?null:Number(f.rr);
-    if(!f.date||!f.pair.trim()||String(f.capital).trim()==="") return setFormError("Completa fecha, activo y capital.");
-    if(!Number.isFinite(capital)||capital<0||(rr!==null&&!Number.isFinite(rr))) return setFormError("Capital o R:R no válidos (usa punto decimal).");
-    if(!f.ejecutado) return setFormError("Indica Ejecutado: Sí, No o No entry.");
-    setFormError("");
-    finish(onSave({...f, pair:f.pair.trim(), hora:f.hora||null, modelo:(f.modelo||"").trim(), capital, rr}));
-  }
-  function submit(){if(backtest){submitBacktest();return;}if(!f.date||!f.pair||f.capital===""||f.rr==="")return;const capital=parseFloat(f.capital),rr=parseFloat(f.rr);if(isNaN(capital)||isNaN(rr))return;const pnl=parseFloat((rr*capital).toFixed(2));finish(onSave({...f,capital,rr,pnl,mercado:detectMercado(f.pair),id:f.id||Date.now()}));}
-  return (
+const noEntry=f.ejecutado==="no_entry";
+const num=v=>noEntry||String(v??"").trim()===""?null:Number(v);
+const capital=Number(f.capital), rr=num(f.rr), mfe=num(f.mfe), mae=num(f.mae);
+if(!f.date||!f.pair.trim()||String(f.capital).trim()==="") return setFormError("Completa fecha, activo y capital arriesgado.");
+if(!Number.isFinite(capital)||capital<0||[rr,mfe,mae].some(v=>v!==null&&!Number.isFinite(v))) return setFormError("Capital, R, MFE o MAE no válidos (usa punto decimal).");
+if(!f.ejecutado) return setFormError("Indica Ejecutado: Sí, No o No entry.");
+setFormError("");
+finish(onSave({...f, pair:f.pair.trim(), hora:f.hora||null, modelo:(f.modelo||"").trim(), capital, rr, mfe, mae}));
+}
+function submit(){if(backtest){submitBacktest();return;}if(!f.date||!f.pair||f.capital===""||f.rr==="")return;const capital=parseFloat(f.capital),rr=parseFloat(f.rr);if(isNaN(capital)||isNaN(rr))return;const pnl=parseFloat((rr*capital).toFixed(2));finish(onSave({...f,capital,rr,pnl,mercado:detectMercado(f.pair),id:f.id||Date.now()}));}
+  const validezField = (<div><label style={lbl}>{T("Validez")} — <span style={{color:G.blue}}>{f.validez}/4</span></label><div style={{display:"flex",gap:5,paddingTop:2}}>{[1,2,3,4].map(n=><button key={n} onClick={()=>setF(p=>({...p,validez:n}))} style={{flex:1,padding:"7px 0",background:n<=f.validez?G.blueDim:G.bg,border:`1px solid ${n<=f.validez?G.blue:G.border}`,borderRadius:5,color:n<=f.validez?G.blue:G.textSec,cursor:"pointer",fontSize:11}}>{n}</button>)}</div></div>);
+const confField = (<div><label style={lbl}>{T("Confluencias")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{["Candle Bias","Daily Cycle"].map(c=>{const sel=f.confluencias.includes(c);return(<button key={c} onClick={()=>toggleConf(c)} style={{flex:1,padding:"7px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:9,fontFamily:G.fontMono,lineHeight:1.3}}>{c}</button>);})}</div></div>);
+const dirField = (<div><label style={lbl}>{T("Dirección")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{[{v:"short",l:"Short"},{v:"long",l:"Long"}].map(d=>{const sel=f.direction===d.v;return(<button key={d.v} onClick={()=>setF(p=>({...p,direction:p.direction===d.v?null:d.v}))} style={{flex:1,padding:"8px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:11,fontFamily:G.fontDisplay,fontWeight:500}}>{T(d.l)}</button>);})}</div></div>);
+const noEntry = f.ejecutado === "no_entry";
+const pnlCalc = !noEntry && String(f.rr ?? "").trim() !== "" && String(f.capital).trim() !== "" && Number.isFinite(Number(f.rr)) && Number.isFinite(Number(f.capital)) ? Number(f.rr) * Number(f.capital) : null;
+const heading = t => <div style={{ gridColumn:"1 / -1", fontSize:10, color:G.textMuted, textTransform:"uppercase", letterSpacing:"0.12em", fontFamily:G.fontDisplay, marginTop:6 }}>{t}</div>;
+const numField = (k, label, ph) => <div><label style={lbl}>{label}</label><input value={f[k] ?? ""} onChange={set(k)} placeholder={ph} disabled={noEntry && k !== "capital"} style={inp}/></div>;
+const ejecField = <div style={{ gridColumn:"span 2" }}><label style={lbl}>{T("Ejecutado")}</label><div style={{ display:"flex", gap:6, paddingTop:2 }}>{[["yes","Sí"],["no","No"],["no_entry","No entry"]].map(([v, l]) => { const sel = f.ejecutado === v; return <button key={v} type="button" onClick={() => setF(p => ({ ...p, ejecutado:v, ...(v === "no_entry" ? { rr:"", mfe:"", mae:"" } : {}) }))} style={{ flex:1, padding:"7px 4px", borderRadius:6, cursor:"pointer", fontSize:11, border:`1px solid ${sel ? G.accent : G.border}`, background:sel ? G.accentDim : "none", color:sel ? G.accent : G.textSec }}>{l}</button>; })}</div></div>;
+const btFields = <>
+{heading(T("Identificación"))}
+<div><label style={lbl}>{T("Fecha")}</label><input type="date" value={f.date} onChange={set("date")} style={inp}/></div>
+<div><label style={lbl}>{T("Hora")}</label><input type="time" value={f.hora} onChange={set("hora")} style={inp}/></div>
+<div><label style={lbl}>{T("Activo")}</label><input value={f.pair} onChange={e=>setF(p=>({...p,pair:e.target.value.toUpperCase()}))} placeholder="EUR/USD, XAU..." style={inp}/></div>
+<div><label style={lbl}>{T("Sesión")}</label><select value={f.sesion} onChange={set("sesion")} style={inp}>{SESIONES.map(s=><option key={s}>{s}</option>)}</select></div>
+{dirField}
+{heading(T("Resultado"))}
+{numField("capital", T("Capital arriesgado ($)"), "100")}
+{numField("rr", T("Resultado (R)"), "2.5 o -1")}
+<div><label style={lbl}>{T("P&L ($)")}</label><input value={pnlCalc === null ? "—" : pnlCalc.toFixed(2)} readOnly disabled style={{ ...inp, opacity:0.7 }}/></div>
+{numField("mfe", "MFE (R)", "3")}
+{numField("mae", "MAE (R)", "-0.5")}
+{heading(T("Setup y ejecución"))}
+<div><label style={lbl}>{T("Setup")}</label><select value={f.setup} onChange={set("setup")} style={inp}>{SETUPS.map(s=><option key={s}>{s}</option>)}</select></div>
+<div><label style={lbl}>{T("Modelo de ejecución")}</label><input value={f.modelo} onChange={set("modelo")} style={inp}/></div>
+{validezField}
+{confField}
+{ejecField}
+</>;
+return (
     <div className="fade-up" style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:20, marginBottom:18 }}>
       {(dr.restored || dr.pending) && <div role="status" style={{ background:G.yellowDim, color:G.yellow, borderRadius:10, padding:"10px 14px", fontSize:11, marginBottom:12, display:"flex", flexWrap:"wrap", gap:10, alignItems:"center" }}>
         <span style={{ flex:"1 1 220px" }}>{dr.pending ? T("Hay un borrador, pero este registro cambió después de guardarlo.") : T("Borrador sin guardar recuperado.")}</span>
@@ -2284,6 +2313,7 @@ function TradeForm({ initial, onSave, onCancel, backtest, saving, draftId }) {
         <button onClick={() => { if (window.confirm(T("¿Descartar el borrador?"))) dr.discard(); }} style={{ background:"none", border:"none", color:G.yellow, cursor:"pointer", fontSize:11, textDecoration:"underline" }}>{T("Descartar borrador")}</button>
       </div>}
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(138px,1fr))", gap:10 }}>
+{backtest ? btFields : <>
         <div><label style={lbl}>{T("Fecha")}</label><input type="date" value={f.date} onChange={set("date")} style={inp}/></div>
         <div><label style={lbl}>{T("Hora")}</label><input type="time" value={f.hora} onChange={set("hora")} style={inp}/></div>
         <div><label style={lbl}>{T("Activo")}</label><input value={f.pair} onChange={e=>setF(p=>({...p,pair:e.target.value.toUpperCase()}))} placeholder="EUR/USD, XAU..." style={inp}/></div>
@@ -2292,14 +2322,15 @@ function TradeForm({ initial, onSave, onCancel, backtest, saving, draftId }) {
         <div><label style={lbl}>{T("R:R Obtenido")}</label><input value={f.rr} onChange={set("rr")} placeholder="2.5 o -1" style={inp} disabled={f.ejecutado==="no_entry"}/></div>
         <div><label style={lbl}>{T("Setup")}</label><select value={f.setup} onChange={set("setup")} style={inp}>{SETUPS.map(s=><option key={s}>{s}</option>)}</select></div>
         {backtest && <div><label style={lbl}>Modelo de ejecución</label><input value={f.modelo} onChange={set("modelo")} style={inp}/></div>}
-        <div><label style={lbl}>{T("Validez")} — <span style={{color:G.blue}}>{f.validez}/4</span></label><div style={{display:"flex",gap:5,paddingTop:2}}>{[1,2,3,4].map(n=><button key={n} onClick={()=>setF(p=>({...p,validez:n}))} style={{flex:1,padding:"7px 0",background:n<=f.validez?G.blueDim:G.bg,border:`1px solid ${n<=f.validez?G.blue:G.border}`,borderRadius:5,color:n<=f.validez?G.blue:G.textSec,cursor:"pointer",fontSize:11}}>{n}</button>)}</div></div>
-        <div><label style={lbl}>{T("Confluencias")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{["Candle Bias","Daily Cycle"].map(c=>{const sel=f.confluencias.includes(c);return(<button key={c} onClick={()=>toggleConf(c)} style={{flex:1,padding:"7px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:9,fontFamily:G.fontMono,lineHeight:1.3}}>{c}</button>);})}</div></div>
+{validezField}
+{confField}
         {backtest ? <div style={{display:"flex",flexDirection:"column",gap:4}}><label style={lbl}>{T("Ejecutado")}</label><div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:12,paddingTop:6}}><label style={{display:"flex",alignItems:"center",gap:8,fontSize:11,color:f.ejecutado==="yes"?G.accent:G.textSec}}><input type="checkbox" checked={f.ejecutado==="yes"} onChange={()=>setF(p=>({...p,ejecutado:p.ejecutado==="yes"?"no":"yes"}))}/>{f.ejecutado==="no"?T("No"):T("Sí")}</label><label style={{display:"flex",alignItems:"center",gap:8,fontSize:11,color:f.ejecutado==="no_entry"?G.textPrimary:G.textSec}}><input type="checkbox" checked={f.ejecutado==="no_entry"} onChange={()=>setF(p=>({...p,ejecutado:p.ejecutado==="no_entry"?null:"no_entry",rr:p.ejecutado==="no_entry"?p.rr:""}))}/>No entry</label></div></div>
         : <div style={{display:"flex",flexDirection:"column",gap:4}}><label style={lbl}>{T("Ejecutado")}</label><div style={{display:"flex",alignItems:"center",gap:8,paddingTop:6}}><input type="checkbox" checked={f.ejecutado} onChange={e=>setF(p=>({...p,ejecutado:e.target.checked}))}/><span style={{fontSize:11,color:f.ejecutado?G.accent:G.textSec}}>{f.ejecutado?T("Sí"):T("No")}</span></div></div>}
-        <div><label style={lbl}>{T("Dirección")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{[{v:"short",l:"Short"},{v:"long",l:"Long"}].map(d=>{const sel=f.direction===d.v;return(<button key={d.v} onClick={()=>setF(p=>({...p,direction:p.direction===d.v?null:d.v}))} style={{flex:1,padding:"8px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:11,fontFamily:G.fontDisplay,fontWeight:500}}>{T(d.l)}</button>);})}</div></div>
+{dirField}
         {!backtest && <div><label style={lbl}>{T("Mental State")}</label><select value={f.estado_mental} onChange={set("estado_mental")} style={inp}><option value="">{T("— Sin etiquetar —")}</option><optgroup label={T("▲ Positivo")}>{MENTAL_STATES.filter(m=>m.polarity==="positive").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup><optgroup label={T("▼ Negativo")}>{MENTAL_STATES.filter(m=>m.polarity==="negative").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup></select></div>}
         {!backtest && <div style={{gridColumn:"span 2"}}><label style={lbl}>{T("Link TradingView")}</label><input value={f.link} onChange={set("link")} placeholder="https://www.tradingview.com/..." style={inp}/></div>}
-      </div>
+      </>}
+</div>
       <div style={{ display:"flex", gap:10, marginTop:14 }}>
       {formError && <div role="alert" style={{ color:G.red, fontSize:11, marginTop:10 }}>{formError}</div>}
         <button onClick={submit} disabled={saving} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 }}>{(backtest?initial?.id:initial)?T("Actualizar"):T("Guardar")}</button>
