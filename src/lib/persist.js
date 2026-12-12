@@ -54,7 +54,16 @@ export function restoreScroll(y) {
 }
 
 // ── B. Borradores ─────────────────────────────────────────────────
-export const getDraft = id => read("draft:" + id);
+// Duran 12 h desde su última modificación (cada guardado renueva `at`).
+export const DRAFT_TTL = 12 * 60 * 60 * 1000;
+export const getDraft = id => {
+  const d = read("draft:" + id);
+  if (d && Date.now() - d.at > DRAFT_TTL) { drop("draft:" + id); return null; }
+  return d;
+};
+try {   // limpieza de borradores caducados al arrancar
+  Object.keys(localStorage).filter(k => k.startsWith(PREFIX + "draft:")).forEach(k => getDraft(k.slice(PREFIX.length + 6)));
+} catch { /* sin almacenamiento */ }
 export const saveDraft = (id, base, value) => write("draft:" + id, { at:Date.now(), base, value });
 export const dropDraft = id => drop("draft:" + id);
 
@@ -72,9 +81,13 @@ export function useDraftState(id, base, makeInitial) {
   const [f, setF] = useState(first.current.value);
   const [pending, setPending] = useState(first.current.pending);
   const [restored, setRestored] = useState(first.current.restored);
+  const last = useRef(first.current.restored ? JSON.stringify(first.current.value) : initKey);
   useEffect(() => {
     if (pending) return;                       // no pisar un borrador que aún no se ha resuelto
-    if (JSON.stringify(f) === initKey) dropDraft(id); else saveDraft(id, baseKey, f);
+    const key = JSON.stringify(f);
+    if (key === last.current) return;          // sin modificaciones: no renueva el plazo
+    last.current = key;
+    if (key === initKey) dropDraft(id); else saveDraft(id, baseKey, f);
   }, [f, pending, id, baseKey, initKey]);
   const dirty = !!pending || JSON.stringify(f) !== initKey;
   return [f, setF, {
