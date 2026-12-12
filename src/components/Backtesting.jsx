@@ -47,14 +47,20 @@ export default function Backtesting({ G, lang, TradeForm }) {
   useEffect(() => { if (openId && !slug) navigate(sessionPath(openId), { replace:true, state:location.state }); }, [openId, slug]);
 
   // Borrador del formulario de sesión: se guarda al escribir y solo se borra al guardar o descartar.
-  const formBase = useRef(null), formKey = f => `session:${f.id || "new"}`;
+  const formLast = useRef(null), formBase = useRef(null), formKey = f => `session:${f.id || "new"}`;
   const dirtyForm = () => form && JSON.stringify(form) !== JSON.stringify(formBase.current);
   function openForm(base) {
     const d = getDraft(formKey(base)), same = d && d.base === JSON.stringify(base);
     formBase.current = { ...base };
-    setForm(d && (same || window.confirm(L("Hay un borrador de esta sesión de una versión anterior. ¿Recuperarlo?", "There is a draft from an older version of this session. Restore it?"))) ? d.value : { ...base });
+    const use = d && (same || window.confirm(L("Hay un borrador de esta sesión de una versión anterior. ¿Recuperarlo?", "There is a draft from an older version of this session. Restore it?")));
+    formLast.current = JSON.stringify(use ? d.value : base);   // abrir sin modificar no renueva el plazo
+    setForm(use ? d.value : { ...base });
   }
-  useEffect(() => { if (form && dirtyForm()) saveDraft(formKey(form), JSON.stringify(formBase.current), form); }, [form]);
+  useEffect(() => {
+    if (!form || JSON.stringify(form) === formLast.current) return;
+    formLast.current = JSON.stringify(form);
+    if (dirtyForm()) saveDraft(formKey(form), JSON.stringify(formBase.current), form);
+  }, [form]);
   const closeForm = () => {
     if (dirtyForm() && !window.confirm(L("¿Descartar los cambios sin guardar?", "Discard unsaved changes?"))) return;
     if (form) dropDraft(formKey(form));
