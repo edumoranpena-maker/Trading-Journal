@@ -317,6 +317,7 @@ function Avatar({ src, size=34, initials="TR", ring=false }) {
 // Generic dropdown used by the account switcher and the period bar.
 function Dropdown({ value, options, onChange, label, icon, align="left", minWidth=0, disabled=false, tone="default" }) {
   const [open, setOpen] = useState(false);
+  useOverlay(open, () => setOpen(false));
   const ref = useRef(null);
   useEffect(() => {
     if (!open) return;
@@ -379,6 +380,7 @@ function Dropdown({ value, options, onChange, label, icon, align="left", minWidt
 function ProfileDrawer({ onClose, avatar, setAvatar }) {
   const { theme, lang, setTheme, setLang, T } = useContext(SettingsCtx);
   const fileRef = useRef(null);
+  useOverlay(true, onClose);
 
   useEffect(() => {
     const k = e => { if (e.key === "Escape") onClose(); };
@@ -545,6 +547,7 @@ function periodYear(tf, id) {
 
 function PeriodToggle({ tf, tfPeriod, trades, onPick }) {
   const [open, setOpen] = useState(false);
+  useOverlay(open, () => setOpen(false));
   const [draftTf, setDraftTf] = useState(tf);
   const [year, setYear] = useState(null);
   const [offset, setOffset] = useState(0);
@@ -743,6 +746,7 @@ import { captureNode, downloadCanvasPNG, canvasesToPDF, reportFileName } from ".
 import Backtesting from "./components/Backtesting";
 import { useLocation, useNavigate } from "react-router";
 import { PATHS, parsePath } from "./routes";
+import { useOverlay, useOverlayHost } from "./lib/overlays";
 import { usePersistentState, useDraftState, freshUI, enterSection, leaveSection, touchSection, setUI, dropUI, setLastSection, getLastSection, restoreScroll } from "./lib/persist";
 
 // ─── Design tokens (dark default — overridden reactively in App) ──────────────
@@ -1629,6 +1633,7 @@ function TFSelector({ value, onChange, options }) {
 function PeriodSelector({ tf, periodId, onChange, trades }) {
   const options = useMemo(() => buildPeriodOptions(tf, trades), [tf, trades]);
   const [open, setOpen] = useState(false);
+  useOverlay(open, () => setOpen(false));
   if (tf === "alltime" || !options.length) return null;
   const current = options.find(o => o.id === periodId) || options[0];
   return (
@@ -2174,6 +2179,7 @@ function GroupBars({ data, barColor }) {
 
 function TradeTable({ trades, onDelete, onEdit, showDelete=true }) {
   const [confirmId, setConfirmId] = useState(null);
+  useOverlay(!!confirmId, () => setConfirmId(null));
   const confirmTrade = confirmId ? trades.find(t => t.id === confirmId) : null;
 
   return (
@@ -2354,6 +2360,7 @@ function EconomicCalendar() {
 
   const [selectedTZ,  setSelectedTZ]  = useState(() => localStorage.getItem(TZ_KEY) || "America/New_York");
   const [showTZPicker, setShowTZPicker] = useState(false);
+  useOverlay(showTZPicker, () => setShowTZPicker(false));
 
   const saveTZ = (tz) => {
     setSelectedTZ(tz);
@@ -3944,6 +3951,7 @@ export default function App() {
   const tab = parsePath(pathname).tab;
   // Lee window.location para no depender de un pathname antiguo dentro de efectos.
   const { search } = useLocation();
+  useOverlayHost();   // coordina Atrás con modales y paneles
   // Al volver a una sección se abre donde se dejó (si no caducó); tocar la activa va a su inicio.
   const sectionPath = id => {
     const p = window.location.pathname + window.location.search;
@@ -4031,6 +4039,18 @@ export default function App() {
   const [importLoading, setImportLoading] = useState(false);
   const [importMapping, setImportMapping] = useState(null); // { csvHeaders, rows, mapping, saveMapping }
   const [savedMappings, setSavedMappings] = useState(() => { try { return JSON.parse(localStorage.getItem("pulsecore_col_mappings")||"{}"); } catch{ return {}; } });
+  // Modales de métricas e importación/exportación: Atrás los cierra antes de cambiar de sección.
+  useOverlay(!!setupModal, () => setSetupModal(null));
+  useOverlay(!!confModal, () => setConfModal(null));
+  useOverlay(!!validezModal, () => setValidezModal(null));
+  useOverlay(!!rDistModal, () => setRDistModal(null));
+  useOverlay(!!expTimeModal, () => setExpTimeModal(null));
+  useOverlay(!!profileInfo, () => setProfileInfo(null));
+  useOverlay(execDetails, () => setExecDetails(false));
+  useOverlay(exportModal, () => setExportModal(false));
+  useOverlay(importModal && !importConfirm, () => setImportModal(false));
+  useOverlay(!!importMapping, () => setImportMapping(null));
+  useOverlay(!!importConfirm, () => setImportConfirm(null));
 
   // ── Bridge: recibir "trade:open-form" desde xPlannation ────────────────────
   // Un solo listener por vida del componente App (deps: [] — nunca se vuelve
