@@ -2269,7 +2269,7 @@ function TradeForm({ initial, onSave, onCancel, backtest, saving, draftId }) {
   // existing edit flow has always passed. A plain `initial || empty` would
   // have silently dropped every other field (date, pair, ejecutado...) the
   // moment a partial object was passed instead of replaced-or-nothing.
-  const makeInitial = () => ({ ...empty, ...(backtest ? { ejecutado:"yes", modelo:"", mfe:"", mae:"" } : {}), ...initial });
+  const makeInitial = () => ({ ...empty, ...(backtest ? { ejecutado:"yes", modelo:"", mfe:"", mae:"", entry_price:"", exit_time:"", exit_price:"", journey:[] } : {}), ...initial });
   const [f, setF, dr] = useDraftState(draftId || `trade:${initial?.id ?? "new"}`, initial, makeInitial);
   const finish = async r => { if ((await r) !== false) dr.clear(); };   // el borrador solo se borra si Supabase guardó
   const cancel = () => { if (dr.dirty && !window.confirm(T("¿Descartar los cambios sin guardar?"))) return; dr.clear(); onCancel(); };
@@ -2283,10 +2283,15 @@ const [tried, setTried] = useState(false);   // se intentó guardar con datos pe
 const noEntry=f.ejecutado==="no_entry";
 const num=v=>noEntry||String(v??"").trim()===""?null:Number(v);
 const capital=Number(f.capital), rr=num(f.rr), mfe=num(f.mfe), mae=num(f.mae);
+const entry_price=num(f.entry_price), exit_price=num(f.exit_price), exit_time=noEntry?null:(f.exit_time||null);
+const evs=noEntry?[]:(f.journey||[]).filter(e=>e.time||String(e.price??"").trim()!==""||String(e.pct??"").trim()!=="");   // las filas vacías se descartan
+if(evs.some(e=>!e.time)) return setFormError("Indica la hora de cada evento del Trade journey.");
+const journey=evs.map(e=>({id:e.id,type:e.type,time:e.time,price:num(e.price),pct:num(e.pct)}));
+if([entry_price,exit_price,...journey.flatMap(e=>[e.price,e.pct])].some(v=>v!==null&&!Number.isFinite(v))) return setFormError("Hay precios o porcentajes no válidos (usa punto decimal).");
 if(missingNow.length){setTried(true);return;}
 if(!Number.isFinite(capital)||capital<0||[rr,mfe,mae].some(v=>v!==null&&!Number.isFinite(v))) return setFormError("Capital, R, MFE o MAE no válidos (usa punto decimal).");
 setFormError("");
-finish(onSave({...f, pair:f.pair.trim(), hora:f.hora||null, modelo:(f.modelo||"").trim(), capital, rr, mfe, mae}));
+finish(onSave({...f, pair:f.pair.trim(), hora:f.hora||null, modelo:(f.modelo||"").trim(), capital, rr, mfe, mae, entry_price, exit_time, exit_price, journey}));
 }
 function submit(){if(backtest){submitBacktest();return;}if(!f.date||!f.pair||f.capital===""||f.rr==="")return;const capital=parseFloat(f.capital),rr=parseFloat(f.rr);if(isNaN(capital)||isNaN(rr))return;const pnl=parseFloat((rr*capital).toFixed(2));finish(onSave({...f,capital,rr,pnl,mercado:detectMercado(f.pair),id:f.id||Date.now()}));}
   const vc = backtest ? (f.validez <= 2 ? [G.red, G.redDim] : [G.accent, G.accentDim]) : [G.blue, G.blueDim];
@@ -2303,7 +2308,8 @@ const setWhen = k => e => { const v = e.target.value; setF(p => { const n = { ..
 const pnlCalc = !noEntry && String(f.rr ?? "").trim() !== "" && String(f.capital).trim() !== "" && Number.isFinite(Number(f.rr)) && Number.isFinite(Number(f.capital)) ? Number(f.rr) * Number(f.capital) : null;
 const heading = t => <div style={{ gridColumn:"1 / -1", fontSize:10, color:G.textMuted, textTransform:"uppercase", letterSpacing:"0.12em", fontFamily:G.fontDisplay, marginTop:6 }}>{t}</div>;
 const numField = (k, label, ph, req) => <div><label style={lbl}>{label}{req && star}</label><input value={f[k] ?? ""} onChange={set(k)} placeholder={ph} disabled={noEntry && k !== "capital"} style={{ ...inp, ...bad(k) }}/></div>;
-const ejecField = <div style={{ gridColumn:"span 2" }}><label style={lbl}>{T("Ejecutado")}{star}</label><div style={{ display:"flex", gap:6, paddingTop:2 }}>{[["yes","Sí"],["no","No"],["no_entry","No entry"]].map(([v, l]) => { const sel = f.ejecutado === v; return <button key={v} type="button" onClick={() => setF(p => ({ ...p, ejecutado:v, ...(v === "no_entry" ? { rr:"", mfe:"", mae:"" } : {}) }))} style={{ flex:1, padding:"7px 4px", borderRadius:6, cursor:"pointer", fontSize:11, border:`1px solid ${sel ? G.blue : G.border}`, background:sel ? G.blueDim : G.bg, color:sel ? G.blue : G.textSec }}>{l}</button>; })}</div></div>;
+const ejecField = <div style={{ gridColumn:"span 2" }}><label style={lbl}>{T("Ejecutado")}{star}</label><div style={{ display:"flex", gap:6, paddingTop:2 }}>{[["yes","Sí"],["no","No"],["no_entry","No entry"]].map(([v, l]) => { const sel = f.ejecutado === v; return <button key={v} type="button" onClick={() => setF(p => ({ ...p, ejecutado:v, ...(v === "no_entry" ? { rr:"", mfe:"", mae:"", entry_price:"", exit_time:"", exit_price:"", journey:[] } : {}) }))} style={{ flex:1, padding:"7px 4px", borderRadius:6, cursor:"pointer", fontSize:11, border:`1px solid ${sel ? G.blue : G.border}`, background:sel ? G.blueDim : G.bg, color:sel ? G.blue : G.textSec }}>{l}</button>; })}</div></div>;
+const L = (es) => es;
 const btFields = <>
 {heading(T("Identificación"))}
 <div><label style={lbl}>{T("Fecha")}{star}</label><input type="date" value={f.date} onChange={setWhen("date")} style={{...inp,...bad("date")}}/></div>
@@ -2317,6 +2323,21 @@ const btFields = <>
 <div><label style={lbl}>{T("P&L ($)")}</label><input value={pnlCalc === null ? "—" : pnlCalc.toFixed(2)} readOnly disabled style={{ ...inp, opacity:0.7 }}/></div>
 {numField("mfe", "MFE (R)", "3")}
 {numField("mae", "MAE (R)", "-0.5")}
+{heading("Trade journey")}
+{numField("entry_price", L("Precio de entrada"), "1.09120")}
+{numField("exit_price", L("Precio de salida"), "1.09440")}
+<div><label style={lbl}>{L("Hora de salida")}</label><input type="time" value={f.exit_time || ""} onChange={set("exit_time")} disabled={noEntry} style={inp}/></div>
+{[["sl","Modificaciones del SL","+ Modificación del SL"],["partial","Salidas parciales","+ Salida parcial"]].map(([type, title, add]) => <div key={type} style={{ gridColumn:"1 / -1" }}>
+  {(f.journey || []).some(e => e.type === type) && <label style={lbl}>{title}</label>}
+  {(f.journey || []).filter(e => e.type === type).map(e => { const upd = (k, v) => setF(p => ({ ...p, journey:p.journey.map(x => x.id === e.id ? { ...x, [k]:v } : x) }));
+    return <div key={e.id} style={{ display:"flex", gap:6, marginBottom:6, alignItems:"center" }}>
+      <input type="time" aria-label="Hora" value={e.time || ""} onChange={ev => upd("time", ev.target.value)} style={{ ...inp, flex:"1 1 0" }}/>
+      <input aria-label={type === "sl" ? "Nuevo SL" : "Precio"} placeholder={type === "sl" ? "Nuevo SL" : "Precio"} value={e.price ?? ""} onChange={ev => upd("price", ev.target.value)} style={{ ...inp, flex:"1 1 0" }}/>
+      {type === "partial" && <input aria-label="% cerrado" placeholder="% cerrado" value={e.pct ?? ""} onChange={ev => upd("pct", ev.target.value)} style={{ ...inp, flex:"1 1 0" }}/>}
+      <button type="button" aria-label="Eliminar evento" onClick={() => setF(p => ({ ...p, journey:p.journey.filter(x => x.id !== e.id) }))} style={{ background:"none", border:"none", color:G.textSec, cursor:"pointer", fontSize:14 }}>✕</button>
+    </div>; })}
+  {!noEntry && <button type="button" onClick={() => setF(p => ({ ...p, journey:[...(p.journey || []), { id:`${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, type, time:"", price:"", pct:"" }] }))} style={{ background:"none", border:"none", color:G.blue, cursor:"pointer", fontSize:11, padding:"2px 0" }}>{add}</button>}
+</div>)}
 {heading(T("Setup y ejecución"))}
 <div><label style={lbl}>{T("Setup")}</label><select value={f.setup} onChange={set("setup")} style={inp}>{SETUPS.map(s=><option key={s}>{s}</option>)}</select></div>
 <div><label style={lbl}>{T("Modelo de ejecución")}{star}</label><input value={f.modelo} onChange={set("modelo")} style={{...inp,...bad("modelo")}}/></div>
