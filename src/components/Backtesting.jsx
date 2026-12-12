@@ -177,6 +177,7 @@ export default function Backtesting({ G, lang, TradeForm }) {
         </SessionShell>
         {tradeId && <BacktestingTradeDocument key={tradeId} G={G} lang={lang} sessionId={open.id} tradeId={tradeId} TradeForm={TradeForm}
           tab={new URLSearchParams(location.search).get("tab") || "data"} onTab={setDocTab} onClose={closeTrade}
+          onDeleted={() => { setVersion(v => v + 1); setList(l => l.map(s => s.id === open.id ? { ...s, trades_count:Math.max(0, (s.trades_count || 1) - 1) } : s)); closeTrade(); }}
           onSaved={row => { setVersion(v => v + 1); setList(l => l.map(s => s.id === open.id ? { ...s, updated_at:row.updated_at } : s)); }}/>}
         </>
       : openId ? <div style={{ ...card, textAlign:"center", padding:"48px 20px" }}>
