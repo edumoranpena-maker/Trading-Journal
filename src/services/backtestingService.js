@@ -32,7 +32,7 @@ export const saveRules = (sessionId, rules) => run(rulesTable()
   .select().single());
 
 const trades = () => supabase.from("backtesting_trades");
-const TRADE = ["date","hora","pair","sesion","capital","rr","setup","modelo","validez","confluencias","ejecutado","direction"];
+const TRADE = ["date","hora","pair","sesion","capital","rr","mfe","mae","setup","modelo","validez","confluencias","ejecutado","direction"];
 
 export const fetchTrades = sessionId => run(trades().select("*").eq("session_id", sessionId)
   .order("date", { ascending:false }).order("hora", { ascending:false }));
