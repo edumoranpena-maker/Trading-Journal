@@ -1,28 +1,39 @@
-// Documento de un trade. No sabe de dónde viene: cada origen le pasa título, cierre y contenido.
-import { useEffect } from "react";
+// Documento de un trade. No sabe de dónde viene: cada origen le pasa título, cierre, acciones y contenido.
+import { useEffect, useState } from "react";
 import { appBarsHeight } from "../SessionShell";
+import { useOverlay } from "../../lib/overlays";
 
-export const DOC_TABS = [["data","Datos"],["thread","Thread"],["checklist","Checklist"],["comments","Comentarios"]];
+export const DOC_TABS = [["data","Detalles"],["thread","Thread"],["checklist","Checklist"],["comments","Comentarios"]];
 
-export default function TradeDocument({ G, lang, title, tab, onTab, onClose, onEdit, children }) {
+export default function TradeDocument({ G, lang, title, tab, onTab, onClose, menu = [], notice, children }) {
   const L = (es, en) => lang === "en" ? en : es;
   const current = DOC_TABS.some(([id]) => id === tab) ? tab : "data";
+  const [menuOpen, setMenuOpen] = useState(false);
+  useOverlay(menuOpen, () => setMenuOpen(false));
   useEffect(() => { window.scrollTo(0, 0); }, []);
-  const subtle = { background:"none", border:"none", cursor:"pointer", color:G.textSec, fontFamily:G.fontUI, fontSize:12, padding:"6px 4px" };
+  const bare = { background:"none", border:"none", cursor:"pointer", color:G.textSec, fontFamily:G.fontUI, padding:"6px 8px" };
 
   return <div style={{ minHeight:"60vh" }}>
-    <div style={{ position:"sticky", top:appBarsHeight(), zIndex:30, background:G.bg, padding:"4px 0 8px" }}>
-      <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:6 }}>
-        <button type="button" onClick={onClose} aria-label={L("Volver","Back")} style={{ ...subtle, fontSize:16 }}>←</button>
-        <h1 style={{ flex:1, minWidth:0, fontSize:14, fontWeight:500, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{title}</h1>
-        {onEdit && <button type="button" onClick={onEdit} style={{ ...subtle, border:`1px solid ${G.border}`, borderRadius:7, padding:"7px 14px" }}>{L("Editar","Edit")}</button>}
+    <div style={{ position:"sticky", top:appBarsHeight(), zIndex:30, background:G.bg }}>
+      <div style={{ display:"flex", alignItems:"center", gap:8, padding:"4px 0 6px", position:"relative" }}>
+        <button type="button" onClick={onClose} aria-label={L("Volver","Back")} style={{ ...bare, fontSize:18, paddingLeft:0 }}>←</button>
+        <h1 style={{ flex:1, minWidth:0, fontSize:16, fontWeight:600, fontFamily:G.fontDisplay, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{title}</h1>
+        {menu.length > 0 && <button type="button" aria-label={L("Más opciones","More options")} onClick={() => setMenuOpen(o => !o)} style={{ ...bare, fontSize:18, paddingRight:0 }}>⋯</button>}
+        {menuOpen && <>
+          <div onClick={() => setMenuOpen(false)} style={{ position:"fixed", inset:0, zIndex:40 }}/>
+          <div role="menu" style={{ position:"absolute", right:0, top:"100%", zIndex:41, minWidth:160, background:G.surface, border:`1px solid ${G.border}`, borderRadius:12, padding:6 }}>
+            {menu.map(m => <button key={m.label} role="menuitem" type="button" onClick={() => { setMenuOpen(false); m.onClick(); }}
+              style={{ ...bare, display:"block", width:"100%", textAlign:"left", padding:"9px 12px", fontSize:13, color:m.danger ? G.red : G.textPrimary }}>{m.label}</button>)}
+          </div>
+        </>}
       </div>
-      <nav className="tabs-scroll" aria-label={L("Pestañas del documento","Document tabs")} style={{ gap:4 }}>
+      <nav aria-label={L("Pestañas del documento","Document tabs")} style={{ display:"flex", borderBottom:`1px solid ${G.border}` }}>
         {DOC_TABS.map(([id, label]) => <button key={id} type="button" onClick={() => onTab(id)} aria-current={current === id ? "page" : undefined}
-          style={{ border:"none", borderRadius:999, padding:"8px 16px", cursor:"pointer", fontSize:13, background:current === id ? G.surfaceHov : G.surface, color:current === id ? G.textPrimary : G.textMuted }}>{label}</button>)}
+          style={{ ...bare, flex:1, padding:"10px 2px", fontSize:13, fontWeight:current === id ? 600 : 400, color:current === id ? G.textPrimary : G.textMuted,
+            borderBottom:`2px solid ${current === id ? G.textPrimary : "transparent"}`, marginBottom:-1 }}>{label}</button>)}
       </nav>
     </div>
-    {children || <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:24, padding:20, fontSize:12, color:G.textMuted }}>
-      {DOC_TABS.find(([id]) => id === current)[1]}: {L("disponible en una próxima fase.","coming in a later phase.")}</div>}
+    {notice && <p role="status" style={{ fontSize:11, color:G.textSec, padding:"8px 0" }}>{notice}</p>}
+    {children || <p style={{ fontSize:12, color:G.textMuted, padding:"20px 0" }}>{DOC_TABS.find(([id]) => id === current)[1]}: {L("disponible en una próxima fase.","coming in a later phase.")}</p>}
   </div>;
 }
