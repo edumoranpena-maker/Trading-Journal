@@ -17,7 +17,7 @@ export default function TradeDocument({ G, lang, title, tab, onTab, onClose, men
     <div style={{ position:"sticky", top:appBarsHeight(), zIndex:30, background:G.bg }}>
       <div style={{ display:"flex", alignItems:"center", gap:8, padding:"4px 0 6px", position:"relative" }}>
         <button type="button" onClick={onClose} aria-label={L("Volver","Back")} style={{ ...bare, fontSize:18, paddingLeft:0 }}>←</button>
-        <h1 style={{ flex:1, minWidth:0, fontSize:16, fontWeight:600, fontFamily:G.fontDisplay, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{title}</h1>
+        <h1 style={{ flex:1, minWidth:0, fontSize:14, fontWeight:500, fontFamily:G.fontUI, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{title}</h1>
         {menu.length > 0 && <button type="button" aria-label={L("Más opciones","More options")} onClick={() => setMenuOpen(o => !o)} style={{ ...bare, fontSize:18, paddingRight:0 }}>⋯</button>}
         {menuOpen && <>
           <div onClick={() => setMenuOpen(false)} style={{ position:"fixed", inset:0, zIndex:40 }}/>
