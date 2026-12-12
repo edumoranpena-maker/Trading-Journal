@@ -5,6 +5,7 @@ import BacktestingJournal from "./BacktestingJournal";
 import SessionShell from "./SessionShell";
 import BacktestingTradeDocument from "./BacktestingTradeDocument";
 import { getDraft, saveDraft, dropDraft } from "../lib/persist";
+import { useOverlay } from "../lib/overlays";
 import { useLocation, useNavigate } from "react-router";
 import { PATHS, SECTION_SLUGS, parsePath, sessionPath, tradePath } from "../routes";
 
@@ -62,10 +63,12 @@ export default function Backtesting({ G, lang, TradeForm }) {
     if (dirtyForm()) saveDraft(formKey(form), JSON.stringify(formBase.current), form);
   }, [form]);
   const closeForm = () => {
-    if (dirtyForm() && !window.confirm(L("¿Descartar los cambios sin guardar?", "Discard unsaved changes?"))) return;
+    if (dirtyForm() && !window.confirm(L("¿Descartar los cambios sin guardar?", "Discard unsaved changes?"))) return false;
     if (form) dropDraft(formKey(form));
     setForm(null); setError(null);
   };
+  useOverlay(!!form, () => busy ? false : closeForm());   // Atrás cierra el modal sin salir de la sesión
+  useOverlay(!!removing, () => { if (busy) return false; setRemoving(null); setError(null); });
   const close = () => { if (busy) return; if (form) closeForm(); else { setRemoving(null); setError(null); } };
   useEffect(() => {
     const onKey = e => { if (e.key === "Escape") close(); };
