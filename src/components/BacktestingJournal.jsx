@@ -42,7 +42,7 @@ export default function BacktestingJournal({ G, lang, session, TradeForm, onChan
     {form
       ? <TradeForm key={form.id || "new"} draftId={`bt:${session.id}:new`} backtest saving={busy} initial={form} onSave={save} onCancel={() => { setForm(null); setError(null); }}/>
       : <div style={{ display:"flex", justifyContent:"flex-end", marginBottom:10 }}>
-          <button style={btn} onClick={() => setForm({ pair:session.asset, date:trades[0]?.date || session.start_date })}>+ {L("Nuevo Trade","New Trade")}</button>
+          <button style={btn} onClick={() => setForm({ pair:session.asset, date:session.start_date })}>+ {L("Nuevo Trade","New Trade")}</button>
         </div>}
     <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:24, padding:16, overflowX:"auto" }}>
       {!trades.length ? <p style={{ fontSize:12, color:G.textMuted, textAlign:"center", padding:24 }}>{L("Todavía no hay trades en esta sesión.","No trades in this session yet.")}</p>
