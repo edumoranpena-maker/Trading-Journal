@@ -86,24 +86,43 @@ export function LinkPreviewCard({ G, preview, onExpand }) {
   </button>;
 }
 
-// Expansión de una previsualización: reproduce el vídeo/archivo incrustado cuando existe y ofrece abrir el enlace original.
+// Contenido ampliado de una previsualización (vídeo/archivo incrustado, texto y enlace original).
+export function LinkPane({ G, lang, preview, onClose }) {
+  return <>
+    {preview.embed ? <div style={{ position:"relative", aspectRatio:"16/9", background:"#000" }}>
+        <iframe src={preview.embed} title={preview.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen style={{ position:"absolute", inset:0, width:"100%", height:"100%", border:"none" }}/></div>
+      : preview.image && <img src={preview.image} alt="" onError={e => { e.currentTarget.style.display = "none"; }} style={{ width:"100%", maxHeight:220, objectFit:"cover", display:"block" }}/>}
+    <div style={{ padding:"16px 18px 20px" }}>
+      <p style={{ fontSize:16, fontWeight:800, lineHeight:1.35, overflowWrap:"anywhere" }}>{preview.title}</p>
+      {preview.author && <p style={{ fontSize:12.5, color:G.textMuted, marginTop:3 }}>{preview.author}</p>}
+      {preview.desc && <p style={{ fontSize:13, color:G.textMuted, lineHeight:1.6, marginTop:8 }}>{preview.desc}</p>}
+      <div style={{ display:"flex", gap:8, marginTop:14 }}>
+        <a href={preview.url} target="_blank" rel="noopener noreferrer" style={{ flex:1, textAlign:"center", padding:"11px 0", borderRadius:12, background:G.accent, color:G.bg, fontWeight:700, fontSize:13, textDecoration:"none" }}>{lang === "en" ? "Open in" : "Abrir en"} {LABELS[preview.platform] || (lang === "en" ? "browser" : "el navegador")} ↗</a>
+        {onClose && <button type="button" onClick={onClose} aria-label="Cerrar" style={{ width:42, borderRadius:12, border:`1px solid ${G.border}`, background:"none", color:G.textMuted, cursor:"pointer" }}>✕</button>}
+      </div>
+    </div>
+  </>;
+}
+
+// Expansión de una previsualización (usada por el Composer): ventana con el contenido ampliado.
 export function LinkExpandModal({ G, lang, preview, onClose }) {
   useOverlay(!!preview, onClose);
   if (!preview) return null;
   return <div onClick={onClose} style={{ position:"fixed", inset:0, zIndex:2000, background:"rgba(0,0,0,0.85)", display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
     <div role="dialog" aria-modal="true" onClick={e => e.stopPropagation()} style={{ width:"100%", maxWidth:560, maxHeight:"90vh", overflowY:"auto", background:G.surface, border:`1px solid ${G.border}`, borderRadius:22 }}>
-      {preview.embed ? <div style={{ position:"relative", aspectRatio:"16/9", background:"#000" }}>
-          <iframe src={preview.embed} title={preview.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen style={{ position:"absolute", inset:0, width:"100%", height:"100%", border:"none" }}/></div>
-        : preview.image && <img src={preview.image} alt="" onError={e => { e.currentTarget.style.display = "none"; }} style={{ width:"100%", maxHeight:220, objectFit:"cover", display:"block" }}/>}
-      <div style={{ padding:"16px 18px 20px" }}>
-        <p style={{ fontSize:16, fontWeight:800, lineHeight:1.35, overflowWrap:"anywhere" }}>{preview.title}</p>
-        {preview.author && <p style={{ fontSize:12.5, color:G.textMuted, marginTop:3 }}>{preview.author}</p>}
-        {preview.desc && <p style={{ fontSize:13, color:G.textMuted, lineHeight:1.6, marginTop:8 }}>{preview.desc}</p>}
-        <div style={{ display:"flex", gap:8, marginTop:14 }}>
-          <a href={preview.url} target="_blank" rel="noopener noreferrer" style={{ flex:1, textAlign:"center", padding:"11px 0", borderRadius:12, background:G.accent, color:G.bg, fontWeight:700, fontSize:13, textDecoration:"none" }}>{lang === "en" ? "Open in" : "Abrir en"} {LABELS[preview.platform] || (lang === "en" ? "browser" : "el navegador")} ↗</a>
-          <button type="button" onClick={onClose} aria-label="Cerrar" style={{ width:42, borderRadius:12, border:`1px solid ${G.border}`, background:"none", color:G.textMuted, cursor:"pointer" }}>✕</button>
-        </div>
-      </div>
+      <LinkPane G={G} lang={lang} preview={preview} onClose={onClose}/>
     </div>
   </div>;
+}
+
+// Previsualizaciones de varias publicaciones a la vez ({ id: [preview] }); comparte la caché con useLinkPreviews.
+export function usePreviewMap(list) {
+  const key = JSON.stringify(list.map(x => [x.id, extractUrls(x.text)]));
+  const [map, setMap] = useState({});
+  useEffect(() => {
+    let live = true;
+    (async () => { const out = {}; for (const { id, text } of list) out[id] = await Promise.all(extractUrls(text).map(async u => cache[u] || (cache[u] = await previewOf(u)))); if (live) setMap(out); })();
+    return () => { live = false; };
+  }, [key]);
+  return map;
 }
