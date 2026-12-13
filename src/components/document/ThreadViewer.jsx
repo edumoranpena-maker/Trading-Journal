@@ -38,6 +38,7 @@ export default function ThreadViewer({ G, lang, items, groups, start, onClose })
   const show = useCallback(() => { setVisible(true); clearTimeout(timer.current); if (!st.current.expanded) timer.current = setTimeout(() => setVisible(false), HIDE_MS); }, []);
   useEffect(() => { show(); setZ({ s:1, x:0, y:0, anim:false }); return () => clearTimeout(timer.current); }, [idx, show]);
   useEffect(() => { setExpanded(false); }, [group.id]);
+  useEffect(() => { stage.current.querySelectorAll("video").forEach(v => { if (Number(v.dataset.i) !== idx) v.pause(); }); }, [idx]);   // nada sigue sonando fuera de pantalla
   const setExp = next => { setExpanded(next); clearTimeout(timer.current); setVisible(true); if (!next) timer.current = setTimeout(() => setVisible(false), HIDE_MS); };
 
   const clampPan = (x, y, s) => {
@@ -76,6 +77,7 @@ export default function ThreadViewer({ G, lang, items, groups, start, onClose })
     Object.assign(g, { mode:null, x0:e.clientX, y0:e.clientY, t0:Date.now(), o0:{ x:st.current.z.x, y:st.current.z.y }, moved:false, locked:null });
   };
   const onMove = e => {
+    if (e.pointerType === "mouse" && !visible) show();
     const p = pts.current.get(e.pointerId); if (!p) return; p.x = e.clientX; p.y = e.clientY; const g = gs.current;
     if (g.mode === "pinch" && pts.current.size >= 2) {      // pellizco: progresivo, entre 1× y 5×
       if (cur.type !== "image") return; const [a, b] = [...pts.current.values()], s = Math.min(MAX_ZOOM, Math.max(1, g.s0 * dist(a, b) / g.d0)), m = mid(a, b);
@@ -102,11 +104,11 @@ export default function ThreadViewer({ G, lang, items, groups, start, onClose })
 
   const slide = (i, current) => {
     const it = items[i]; if (!it) return null;
-    return <div key={i} style={{ position:"absolute", inset:0, left:`${(i - idx) * 100}%`, display:"flex", alignItems:"center", justifyContent:"center" }}>
+    return <div key={i} data-slide style={{ position:"absolute", top:0, bottom:0, width:"100%", left:`${(i - idx) * 100}%`, display:"flex", alignItems:"center", justifyContent:"center" }}>
       {it.type === "image" && <img ref={current ? imgRef : null} src={it.url} alt={it.name || ""} draggable={false} style={{ maxWidth:"100%", maxHeight:"100%", objectFit:"contain", userSelect:"none", WebkitUserDrag:"none",
         transform:current ? `translate(${z.x}px, ${z.y}px) scale(${z.s})` : "none", transition:current && z.anim ? "transform .22s ease" : "none", cursor:current && z.s > 1.05 ? "grab" : "default" }}/>}
-      {it.type === "video" && <video src={it.url} controls playsInline preload="metadata" style={{ maxWidth:"100%", maxHeight:"100%" }}/>}
-      {it.type === "link" && <div style={{ width:"min(92vw, 560px)", maxHeight:"84vh", overflowY:"auto", background:G.surface, border:`1px solid ${G.border}`, borderRadius:22 }}><LinkPane G={G} lang={lang} preview={it.preview}/></div>}
+      {it.type === "video" && <video data-i={i} src={it.url} controls={current} playsInline preload="metadata" style={{ maxWidth:"100%", maxHeight:"100%" }}/>}
+      {it.type === "link" && <div style={{ width:"min(92vw, 560px)", maxHeight:"84vh", overflowY:"auto", background:G.surface, border:`1px solid ${G.border}`, borderRadius:22 }}><LinkPane G={G} lang={lang} preview={current ? it.preview : { ...it.preview, embed:null }}/></div>}
     </div>;
   };
   const desc = (group.text || "").trim(), long = desc.length > DESC_LEN;
