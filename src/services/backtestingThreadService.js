@@ -3,7 +3,7 @@
 import { supabase } from "../lib/supabaseClient";
 
 const BUCKET = "backtesting-media", MAX_MB = 50;
-const fail = e => ({ data:null, error:/relation .* does not exist|Could not find the table|Bucket not found/i.test(e?.message || "") ? "Falta ejecutar supabase/migrations/006_backtesting_thread.sql" : (e?.message || String(e)) });
+const fail = e => ({ data:null, error:/edited_at/i.test(e?.message || "") ? "Falta ejecutar supabase/migrations/007_backtesting_thread_edited.sql" : /relation .* does not exist|Could not find the table|Bucket not found/i.test(e?.message || "") ? "Falta ejecutar supabase/migrations/006_backtesting_thread.sql" : (e?.message || String(e)) });
 const removeFiles = paths => paths.length ? supabase.storage.from(BUCKET).remove(paths).catch(() => {}) : Promise.resolve();
 
 async function upload(files, folder) {
@@ -50,6 +50,26 @@ async function publish(table, ownerKey, row, files, folder) {
 }
 export const createThread = (tradeId, { content, files }) => publish("backtesting_threads", "thread_id", { trade_id:tradeId, content }, files, `${tradeId}/thread`);
 export const addUpdate = (tradeId, threadId, { content, files }) => publish("backtesting_thread_updates", "update_id", { thread_id:threadId, content }, files, `${tradeId}/updates`);
+
+// Editar el texto de la publicación inicial ("thread") o de un update; queda marcado como editado.
+export async function updatePost(kind, id, content) {
+  try {
+    const table = kind === "thread" ? "backtesting_threads" : "backtesting_thread_updates";
+    const { data, error } = await supabase.from(table).update({ content, edited_at:new Date().toISOString() }).eq("id", id).select().single();
+    if (error) throw error;
+    return { data, error:null };
+  } catch (e) { return fail(e); }
+}
+// Eliminar una publicación: se borran sus filas (en cascada, también los updates si es la inicial) y sus archivos de Storage.
+export async function deletePost(kind, id, storagePaths) {
+  try {
+    const table = kind === "thread" ? "backtesting_threads" : "backtesting_thread_updates";
+    const { error } = await supabase.from(table).delete().eq("id", id);
+    if (error) throw error;
+    await removeFiles(storagePaths);
+    return { data:true, error:null };
+  } catch (e) { return fail(e); }
+}
 
 // Al eliminar un trade las filas se borran en cascada; los archivos de Storage se retiran aquí.
 export async function deleteThreadMedia(tradeId) {
