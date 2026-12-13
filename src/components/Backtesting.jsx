@@ -13,7 +13,7 @@ const today = () => new Date().toLocaleDateString("en-CA");
 const SECTIONS = ["Rules","Journal","Performance","Evaluation"];
 const EMPTY = { name:"", trading_system:"", system_version:"", asset:"", start_date:"", end_date:"", to_present:false };
 
-export default function Backtesting({ G, lang, TradeForm }) {
+export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
   const L = (es, en) => lang === "en" ? en : es;
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -175,7 +175,7 @@ export default function Backtesting({ G, lang, TradeForm }) {
             ? <BacktestingJournal key={open.id} G={G} lang={lang} session={open} TradeForm={TradeForm} onOpen={openTrade} version={version} onChanged={(n, at) => setList(l => l.map(s => s.id === open.id ? { ...s, trades_count:n, updated_at:at } : s))}/>
             : <div style={card}><p style={{ fontSize:12, color:G.textMuted }}>{section}: {L("disponible en una próxima fase.","coming in a later phase.")}</p></div>}
         </SessionShell>
-        {tradeId && <BacktestingTradeDocument key={tradeId} G={G} lang={lang} sessionId={open.id} tradeId={tradeId} TradeForm={TradeForm}
+        {tradeId && <BacktestingTradeDocument key={tradeId} Avatar={Avatar} avatar={avatar} G={G} lang={lang} sessionId={open.id} tradeId={tradeId} TradeForm={TradeForm}
           tab={new URLSearchParams(location.search).get("tab") || "data"} onTab={setDocTab} onClose={closeTrade}
           onDeleted={() => { setVersion(v => v + 1); setList(l => l.map(s => s.id === open.id ? { ...s, trades_count:Math.max(0, (s.trades_count || 1) - 1) } : s)); closeTrade(); }}
           onSaved={row => { setVersion(v => v + 1); setList(l => l.map(s => s.id === open.id ? { ...s, updated_at:row.updated_at } : s)); }}/>}
