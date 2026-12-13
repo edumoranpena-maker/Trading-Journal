@@ -5556,7 +5556,7 @@ export default function App() {
         )}
 
         {/* ══════════ REPORTES ═════════════════════════════════════════════ */}
-        {tab === "backtesting" && <Backtesting G={G} lang={lang} TradeForm={TradeForm}/>}
+        {tab === "backtesting" && <Backtesting G={G} lang={lang} TradeForm={TradeForm} Avatar={Avatar} avatar={avatar}/>}
         {tab === "reportes" && <ReportesTab trades={trades} setExportModal={setExportModal} setImportModal={setImportModal} importFeedback={importFeedback} setImportFeedback={setImportFeedback}/>}
 
       </main>
