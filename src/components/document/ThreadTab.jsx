@@ -1,26 +1,10 @@
 // Pestaña Thread: publicación inicial + updates (cronológicos) con imágenes, vídeos y previsualización de enlaces.
 import { useState, useEffect, useCallback, useRef } from "react";
 import { fetchThread, createThread, addUpdate, updatePost, deletePost } from "../../services/backtestingThreadService";
-import { useLinkPreviews, LinkifiedText, LinkPreviewCard, LinkExpandModal } from "../../lib/linkPreview";
+import { LinkifiedText, LinkPreviewCard, LinkExpandModal, usePreviewMap } from "../../lib/linkPreview";
+import ThreadViewer from "./ThreadViewer";
 import { useOverlay } from "../../lib/overlays";
 import ThreadComposer from "./ThreadComposer";
-
-// Visor de imágenes de una publicación: anterior/siguiente, deslizar, zoom con toque y cierre con Atrás.
-function ImageViewer({ G, lang, images, start, onClose }) {
-  const [i, setI] = useState(start), [zoom, setZoom] = useState(false), x0 = useRef(null);
-  useOverlay(true, onClose);
-  const go = d => { setZoom(false); setI(n => (n + d + images.length) % images.length); };
-  useEffect(() => { const k = e => { if (e.key === "Escape") onClose(); if (e.key === "ArrowLeft") go(-1); if (e.key === "ArrowRight") go(1); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); });
-  const btn = { position:"absolute", top:"50%", transform:"translateY(-50%)", background:"rgba(0,0,0,0.5)", color:"#fff", border:"none", width:40, height:40, borderRadius:"50%", cursor:"pointer", fontSize:20 };
-  return <div role="dialog" aria-modal="true" aria-label={lang === "en" ? "Image viewer" : "Visor de imágenes"} onClick={onClose} style={{ position:"fixed", inset:0, zIndex:2000, background:"rgba(0,0,0,0.94)", display:"flex", alignItems:"center", justifyContent:"center", touchAction:"pan-y" }}
-    onTouchStart={e => { x0.current = e.touches[0].clientX; }} onTouchEnd={e => { const dx = e.changedTouches[0].clientX - x0.current; if (!zoom && Math.abs(dx) > 50 && images.length > 1) go(dx < 0 ? 1 : -1); }}>
-    <img src={images[i].url} alt={images[i].file_name || ""} onClick={e => { e.stopPropagation(); setZoom(z => !z); }} style={{ maxWidth:"100%", maxHeight:"100%", objectFit:"contain", transform:zoom ? "scale(2)" : "none", cursor:zoom ? "zoom-out" : "zoom-in", transition:"transform .2s" }}/>
-    <button type="button" aria-label="Cerrar" onClick={onClose} style={{ position:"absolute", top:14, right:14, width:40, height:40, borderRadius:"50%", border:"none", background:"rgba(0,0,0,0.5)", color:"#fff", cursor:"pointer" }}>✕</button>
-    {images.length > 1 && <><button type="button" aria-label="Anterior" onClick={e => { e.stopPropagation(); go(-1); }} style={{ ...btn, left:10 }}>‹</button>
-      <button type="button" aria-label="Siguiente" onClick={e => { e.stopPropagation(); go(1); }} style={{ ...btn, right:10 }}>›</button>
-      <span style={{ position:"absolute", bottom:18, color:"#fff", fontSize:12 }}>{i + 1} / {images.length}</span></>}
-  </div>;
-}
 
 // Menú ⋮ de cada publicación (Editar / Eliminar).
 function PostMenu({ G, lang, onEdit, onDelete }) {
@@ -39,9 +23,8 @@ function PostMenu({ G, lang, onEdit, onDelete }) {
 }
 
 // Publicación inicial (variant "initial": avatar + nombre) o update (variant "update": una línea de metadatos). Sin fondos.
-function Post({ G, lang, variant, entry, author, onImage, onExpand, onEdit, onDelete }) {
+function Post({ G, lang, variant, entry, author, previews, onOpen, onEdit, onDelete }) {
   const L = (es, en) => lang === "en" ? en : es;
-  const previews = useLinkPreviews(entry.content, 0);
   const [editing, setEditing] = useState(false), [text, setText] = useState(entry.content), [busy, setBusy] = useState(false), [err, setErr] = useState(null);
   const images = entry.media.filter(m => m.type === "image"), videos = entry.media.filter(m => m.type === "video");
   const when = new Date(entry.created_at).toLocaleString(lang === "en" ? "en-US" : "es-ES", { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }).toUpperCase();
@@ -73,10 +56,10 @@ function Post({ G, lang, variant, entry, author, onImage, onExpand, onEdit, onDe
             <button type="button" disabled={busy} onClick={save} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"8px 18px", fontWeight:600, fontSize:12, cursor:"pointer" }}>{busy ? L("Guardando…", "Saving…") : L("Guardar", "Save")}</button></div></div>
       : entry.content && <p style={{ fontSize:15, lineHeight:1.65, whiteSpace:"pre-wrap", overflowWrap:"anywhere" }}><LinkifiedText G={G} text={entry.content}/></p>}
     {images.length > 0 && <div style={{ display:"grid", gridTemplateColumns:images.length === 1 ? "1fr" : "1fr 1fr", gap:6, marginTop:12 }}>{images.map((m, n) =>
-      <button key={m.id} type="button" onClick={() => onImage(images, n)} aria-label={m.file_name || "Imagen"} style={{ padding:0, border:"none", background:G.surfaceHov, borderRadius:12, overflow:"hidden", cursor:"zoom-in", gridColumn:odd && n === images.length - 1 ? "1 / -1" : undefined }}>
+      <button key={m.id} type="button" onClick={() => onOpen("image", n)} aria-label={m.file_name || "Imagen"} style={{ padding:0, border:"none", background:G.surfaceHov, borderRadius:12, overflow:"hidden", cursor:"zoom-in", gridColumn:odd && n === images.length - 1 ? "1 / -1" : undefined }}>
         <img src={m.url} alt={m.file_name || ""} loading="lazy" style={{ width:"100%", height:images.length === 1 ? "auto" : 150, maxHeight:images.length === 1 ? 340 : 150, objectFit:"cover", display:"block" }}/></button>)}</div>}
     {videos.map(m => <video key={m.id} src={m.url} controls playsInline preload="metadata" style={{ width:"100%", maxHeight:360, borderRadius:12, marginTop:12, background:"#000" }}/>)}
-    {previews.length > 0 && <div style={{ display:"flex", gap:10, overflowX:"auto", marginTop:12, paddingBottom:4 }}>{previews.map(p => <LinkPreviewCard key={p.url} G={G} preview={p} onExpand={onExpand}/>)}</div>}
+    {previews.length > 0 && <div style={{ display:"flex", gap:10, overflowX:"auto", marginTop:12, paddingBottom:4 }}>{previews.map(p => <LinkPreviewCard key={p.url} G={G} preview={p} onExpand={() => onOpen("link", previews.indexOf(p))}/>)}</div>}
   </article>;
 }
 
@@ -84,6 +67,18 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
   const L = (es, en) => lang === "en" ? en : es;
   const [thread, setThread] = useState(undefined), [error, setError] = useState(null);
   const [adding, setAdding] = useState(false), [viewer, setViewer] = useState(null), [expanded, setExpanded] = useState(null);
+  const entries = thread ? [{ id:"thread", e:thread }, ...thread.updates.map(u => ({ id:u.id, e:u }))] : [];
+  const previewMap = usePreviewMap(entries.map(x => ({ id:x.id, text:x.e.content })));
+  // Galería global: publicación inicial primero y después los updates, en el orden en que aparecen; se saltan los que no tienen multimedia.
+  const gallery = { items:[], groups:[], at:{} };
+  entries.forEach(({ id, e }) => {
+    const imgs = e.media.filter(m => m.type === "image"), vids = e.media.filter(m => m.type === "video"), links = previewMap[id] || [];
+    if (!(imgs.length || vids.length || links.length)) return;   // publicaciones sin multimedia: se saltan
+    gallery.at[id] = { start:gallery.items.length, imgs:imgs.length, vids:vids.length };
+    gallery.items.push(...imgs.map(m => ({ type:"image", url:m.url, name:m.file_name })), ...vids.map(m => ({ type:"video", url:m.url })), ...links.map(p => ({ type:"link", preview:p })));
+    gallery.groups.push({ id, start:gallery.at[id].start, count:imgs.length + vids.length + links.length, text:e.content });
+  });
+  const openViewer = (id, type, n) => { const a = gallery.at[id]; if (a) setViewer(a.start + (type === "image" ? n : type === "video" ? a.imgs + n : a.imgs + a.vids + n)); };
   const load = useCallback(async () => { setError(null); const { data, error } = await fetchThread(tradeId); if (error) setError(error); else setThread(data); }, [tradeId]);
   useEffect(() => { load(); }, [load]);
 
@@ -94,7 +89,7 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
 
   const publishInitial = async payload => { const { data, error } = await createThread(tradeId, payload); if (error) return { error }; setThread({ ...data, media:[], updates:[] }); await load(); return {}; };
   const publishUpdate = async payload => { const { error } = await addUpdate(tradeId, thread.id, payload); if (error) return { error }; setAdding(false); await load(); return {}; };
-  const common = { G, lang, author, onExpand:setExpanded };
+  const common = { G, lang, author };
   const editPost = (kind, id) => async content => { const { error } = await updatePost(kind, id, content); if (!error) await load(); return { error }; };
   const removePost = (kind, entry) => async () => {
     const n = kind === "thread" ? thread.updates.length : 0;
@@ -111,9 +106,9 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
     {error && <p role="alert" style={{ color:G.red, fontSize:12, margin:"8px 0" }}>{error}</p>}
     {thread === null
       ? <><p style={{ fontSize:13, color:G.textSec, padding:"16px 0 4px" }}>{L("Este trade aún no tiene publicación inicial. Es el contenido principal del hilo y se crea una sola vez.", "This trade has no initial post yet. It is the main content of the thread and is created once.")}</p>
-          <ThreadComposer {...common} draftId={`thread:${tradeId}:initial`} placeholder={L("Escribe la publicación inicial…", "Write the initial post…")} submitLabel={L("Publicar", "Publish")} onPublish={publishInitial}/></>
+          <ThreadComposer {...common} onExpand={setExpanded} draftId={`thread:${tradeId}:initial`} placeholder={L("Escribe la publicación inicial…", "Write the initial post…")} submitLabel={L("Publicar", "Publish")} onPublish={publishInitial}/></>
       : <>
-          <Post {...common} variant="initial" entry={thread} onImage={(images, n) => setViewer({ images, n })} onEdit={editPost("thread", thread.id)} onDelete={removePost("thread", thread)}/>
+          <Post {...common} variant="initial" entry={thread} previews={previewMap.thread || []} onOpen={(t, n) => openViewer("thread", t, n)} onEdit={editPost("thread", thread.id)} onDelete={removePost("thread", thread)}/>
           {thread.updates.length > 0 && <>
             <div style={{ display:"flex", alignItems:"center", gap:12, padding:"22px 0 16px" }}>
               <span style={{ fontSize:13, fontWeight:600 }}>Updates</span>
@@ -123,13 +118,13 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
               return <li key={u.id} style={{ position:"relative", paddingLeft:26, paddingBottom:last ? 4 : 26 }}>
                 <span aria-hidden="true" data-node style={{ position:"absolute", left:3, top:8, width:9, height:9, boxSizing:"border-box", borderRadius:"50%", background:G.bg, border:`2px solid ${G.textSec}` }}/>
                 <span aria-hidden="true" data-line style={{ position:"absolute", left:7, top:19, width:1, ...(last ? { height:56, background:`linear-gradient(to bottom, ${G.borderHov}, transparent)` } : { bottom:-7, background:`linear-gradient(to bottom, ${G.borderHov}, ${G.border})` }) }}/>
-                <Post {...common} variant="update" entry={u} onImage={(images, k) => setViewer({ images, n:k })} onEdit={editPost("update", u.id)} onDelete={removePost("update", u)}/>
+                <Post {...common} variant="update" entry={u} previews={previewMap[u.id] || []} onOpen={(t, n) => openViewer(u.id, t, n)} onEdit={editPost("update", u.id)} onDelete={removePost("update", u)}/>
               </li>; })}</ol></>}
           {adding
-            ? <ThreadComposer {...common} draftId={`thread:${tradeId}:update`} placeholder={L("Escribe un update…", "Write an update…")} submitLabel={L("Publicar update", "Publish update")} onPublish={publishUpdate} onCancel={() => setAdding(false)}/>
+            ? <ThreadComposer {...common} onExpand={setExpanded} draftId={`thread:${tradeId}:update`} placeholder={L("Escribe un update…", "Write an update…")} submitLabel={L("Publicar update", "Publish update")} onPublish={publishUpdate} onCancel={() => setAdding(false)}/>
             : <div style={{ paddingTop:10 }}><button type="button" style={bare} onClick={() => setAdding(true)}>+ {L("Añadir update", "Add update")}</button></div>}
         </>}
-    {viewer && <ImageViewer G={G} lang={lang} images={viewer.images} start={viewer.n} onClose={() => setViewer(null)}/>}
+    {viewer !== null && gallery.items[viewer] && <ThreadViewer G={G} lang={lang} items={gallery.items} groups={gallery.groups} start={viewer} onClose={() => setViewer(null)}/>}
     <LinkExpandModal G={G} lang={lang} preview={expanded} onClose={() => setExpanded(null)}/>
   </div>;
 }
