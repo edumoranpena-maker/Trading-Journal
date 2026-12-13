@@ -2,6 +2,8 @@
 import { useState, useEffect, useCallback } from "react";
 import TradeDocument from "./document/TradeDocument";
 import TradeDetails from "./document/TradeDetails";
+import ThreadTab from "./document/ThreadTab";
+import { deleteThreadMedia } from "../services/backtestingThreadService";
 import { tickerOf } from "../lib/instrumentLogos";
 import { usePersistentState } from "../lib/persist";
 import { fetchTrades, saveTrade, deleteTrade } from "../services/backtestingService";
@@ -43,6 +45,7 @@ export default function BacktestingTradeDocument({ G, lang, sessionId, tradeId, 
   }
   async function remove() {
     if (!window.confirm(L("¿Eliminar este trade? No se puede deshacer.", "Delete this trade? This cannot be undone."))) return;
+    await deleteThreadMedia(tradeId);   // retira de Storage las imágenes y vídeos del Thread
     const { error } = await deleteTrade(tradeId);
     if (error) return setError(error);
     onDeleted();
@@ -57,6 +60,6 @@ export default function BacktestingTradeDocument({ G, lang, sessionId, tradeId, 
       : !trade ? message(L("Trade no encontrado. Usa la flecha para volver al Journal.","Trade not found. Use the arrow to return to the Journal."))
       : editing ? <div>{errorBox}<TradeForm backtest draftId={`bt:${sessionId}:${tradeId}`} saving={busy} onSave={save} onCancel={() => { setEditing(false); setError(null); }}
           initial={{ ...trade, hora:trade.hora?.slice(0,5) || "", exit_time:trade.exit_time?.slice(0,5) || "", capital:String(trade.capital), rr:trade.rr ?? "" }}/></div>
-      : tab === "data" || !tab ? <><TradeDetails G={G} lang={lang} trade={trade} number={number}/>{errorBox}</> : null}
+      : tab === "data" || !tab ? <><TradeDetails G={G} lang={lang} trade={trade} number={number}/>{errorBox}</> : tab === "thread" ? <ThreadTab G={G} lang={lang} tradeId={tradeId}/> : null}
   </TradeDocument>;
 }
