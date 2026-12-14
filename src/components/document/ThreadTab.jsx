@@ -1,10 +1,11 @@
 // Pestaña Thread: publicación inicial + updates (cronológicos) con imágenes, vídeos y previsualización de enlaces.
 import { useState, useEffect, useCallback, useRef } from "react";
-import { fetchThread, createThread, addUpdate, updatePost, deletePost } from "../../services/backtestingThreadService";
+import { fetchThread, updatePost, deletePost } from "../../services/backtestingThreadService";
+import { useOutbox, enqueue, retry, discard } from "../../lib/threadOutbox";
 import { LinkifiedText, LinkPreviewCard, LinkExpandModal, usePreviewMap } from "../../lib/linkPreview";
 import ThreadViewer from "./ThreadViewer";
 import { useOverlay } from "../../lib/overlays";
-import ThreadComposer from "./ThreadComposer";
+import ThreadComposer, { extOf, sizeOf } from "./ThreadComposer";
 
 // Menú ⋮ de cada publicación (Editar / Eliminar).
 function PostMenu({ G, lang, onEdit, onDelete }) {
@@ -23,22 +24,42 @@ function PostMenu({ G, lang, onEdit, onDelete }) {
 }
 
 // Publicación inicial (variant "initial": avatar + nombre) o update (variant "update": una línea de metadatos). Sin fondos.
-function Post({ G, lang, variant, entry, author, previews, onOpen, onEdit, onDelete }) {
+function FileRow({ G, lang, m }) {
+  const link = { fontSize:12, color:G.blue, textDecoration:"none", padding:"4px 2px" };
+  return <div style={{ display:"flex", alignItems:"center", gap:10, border:`1px solid ${G.border}`, borderRadius:10, padding:"8px 10px", marginTop:10 }}>
+    <span aria-hidden="true" style={{ fontSize:10, fontWeight:700, color:G.textSec, border:`1px solid ${G.border}`, borderRadius:6, padding:"5px 6px" }}>{extOf(m.file_name)}</span>
+    <div style={{ flex:1, minWidth:0 }}><div style={{ fontSize:13, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{m.file_name}</div>
+      <div style={{ fontSize:11, color:G.textMuted }}>{[m.mime_type, m.size_bytes && sizeOf(m.size_bytes)].filter(Boolean).join(" · ")}</div></div>
+    {!m.pending && <><a href={m.url} target="_blank" rel="noopener noreferrer" style={link}>{lang === "en" ? "Open" : "Abrir"}</a>
+      <a href={`${m.url}?download=${encodeURIComponent(m.file_name)}`} style={link}>{lang === "en" ? "Download" : "Descargar"}</a></>}
+  </div>;
+}
+
+function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, onDelete }) {
   const L = (es, en) => lang === "en" ? en : es;
   const [editing, setEditing] = useState(false), [text, setText] = useState(entry.content), [busy, setBusy] = useState(false), [err, setErr] = useState(null);
   const images = entry.media.filter(m => m.type === "image"), videos = entry.media.filter(m => m.type === "video");
   const when = new Date(entry.created_at).toLocaleString(lang === "en" ? "en-US" : "es-ES", { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }).toUpperCase();
   const edited = entry.edited_at ? L("Editado", "Edited") : null;
   const Av = author.Avatar;
-  const menu = <PostMenu G={G} lang={lang} onEdit={() => { setText(entry.content); setErr(null); setEditing(true); }} onDelete={onDelete}/>;
+  const [flash, setFlash] = useState(false);
+  const status = op?.status;
+  const statusEl = (status || flash) && <span role="status" style={{ display:"inline-flex", alignItems:"center", gap:8, flexWrap:"wrap", fontSize:11, color:status === "error" ? G.red : status === "publishing" ? G.textSec : G.accent }}>
+    {status === "publishing" && <span aria-hidden="true" style={{ width:10, height:10, borderRadius:"50%", border:`2px solid ${G.border}`, borderTopColor:G.textSec, animation:"spin 0.8s linear infinite" }}/>}
+    <span>{status === "publishing" ? L("Publicando…", "Publishing…") : status === "published" ? L("Publicado ✓", "Published ✓") : status === "error" ? op.error : L("Editado ✓", "Edited ✓")}</span>
+    {status === "error" && <><button type="button" onClick={() => retry(op.id)} style={{ background:"none", border:"none", color:G.red, textDecoration:"underline", cursor:"pointer", fontSize:11, padding:0 }}>{L("Reintentar", "Retry")}</button>
+      <button type="button" onClick={() => { if (window.confirm(L("¿Descartar esta publicación y sus archivos?", "Discard this post and its files?"))) discard(op.id); }} style={{ background:"none", border:"none", color:G.textMuted, cursor:"pointer", fontSize:11, padding:0 }}>{L("Descartar", "Discard")}</button></>}
+  </span>;
+  const menu = status === "publishing" || status === "error" ? null : <PostMenu G={G} lang={lang} onEdit={() => { setText(entry.content); setErr(null); setEditing(true); }} onDelete={onDelete}/>;
   const odd = images.length >= 3 && images.length % 2 === 1;   // la última imagen ocupa el espacio que quedaría vacío
 
   async function save() {
     if (!text.trim() && !entry.media.length) return setErr(L("La publicación no puede quedar vacía.", "The post cannot be empty."));
     setBusy(true); const { error } = await onEdit(text.trim()); setBusy(false);
-    if (error) setErr(error); else setEditing(false);
+    if (error) setErr(error); else { setEditing(false); setFlash(true); setTimeout(() => setFlash(false), 3000); }
   }
   return <article style={{ padding:variant === "initial" ? "18px 0 8px" : 0 }}>
+    {(status || flash) && variant === "initial" && <div style={{ marginBottom:8 }}>{statusEl}</div>}
     {variant === "initial"
       ? <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:12 }}>
           {Av && <Av src={author.avatar} size={36}/>}
@@ -47,18 +68,19 @@ function Post({ G, lang, variant, entry, author, previews, onOpen, onEdit, onDel
             <div style={{ fontSize:11, color:G.textMuted, marginTop:2 }}><time dateTime={entry.created_at}>{when}</time>{edited && ` · ${edited}`}</div>
           </div>{menu}</div>
       : <div style={{ display:"flex", alignItems:"center", gap:8, minHeight:24, marginBottom:8 }}>
-          <div style={{ flex:1, minWidth:0, fontSize:12, color:G.textMuted, letterSpacing:"0.02em" }}><time dateTime={entry.created_at}>{when}</time> {L("por", "by")} {author.name}{edited && ` · ${edited}`}</div>{menu}</div>}
+          <div style={{ flex:1, minWidth:0, fontSize:12, color:G.textMuted, letterSpacing:"0.02em" }}><time dateTime={entry.created_at}>{when}</time> {L("por", "by")} {author.name}{edited && ` · ${edited}`}{statusEl && <> · {statusEl}</>}</div>{menu}</div>}
     {editing
       ? <div><textarea aria-label={L("Editar texto", "Edit text")} value={text} onChange={e => setText(e.target.value)} rows={4} disabled={busy} style={{ width:"100%", background:G.bg, border:`1px solid ${G.border}`, borderRadius:10, padding:"10px 12px", color:G.textPrimary, fontSize:14, lineHeight:1.6, fontFamily:G.fontUI, fieldSizing:"content", resize:"vertical" }}/>
           {err && <p role="alert" style={{ fontSize:11, color:G.red, marginTop:6 }}>{err}</p>}
           <div style={{ display:"flex", gap:12, justifyContent:"flex-end", marginTop:8 }}>
             <button type="button" disabled={busy} onClick={() => setEditing(false)} style={{ background:"none", border:"none", color:G.textSec, cursor:"pointer", fontSize:12 }}>{L("Cancelar", "Cancel")}</button>
-            <button type="button" disabled={busy} onClick={save} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"8px 18px", fontWeight:600, fontSize:12, cursor:"pointer" }}>{busy ? L("Guardando…", "Saving…") : L("Guardar", "Save")}</button></div></div>
+            <button type="button" disabled={busy} onClick={save} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"8px 18px", fontWeight:600, fontSize:12, cursor:"pointer" }}>{busy ? L("Guardando…", "Saving…") : err ? L("Reintentar", "Retry") : L("Guardar", "Save")}</button></div></div>
       : entry.content && <p style={{ fontSize:15, lineHeight:1.65, whiteSpace:"pre-wrap", overflowWrap:"anywhere" }}><LinkifiedText G={G} text={entry.content}/></p>}
     {images.length > 0 && <div style={{ display:"grid", gridTemplateColumns:images.length === 1 ? "1fr" : "1fr 1fr", gap:6, marginTop:12 }}>{images.map((m, n) =>
       <button key={m.id} type="button" onClick={() => onOpen("image", n)} aria-label={m.file_name || "Imagen"} style={{ padding:0, border:"none", background:G.surfaceHov, borderRadius:12, overflow:"hidden", cursor:"zoom-in", gridColumn:odd && n === images.length - 1 ? "1 / -1" : undefined }}>
         <img src={m.url} alt={m.file_name || ""} loading="lazy" style={{ width:"100%", height:images.length === 1 ? "auto" : 150, maxHeight:images.length === 1 ? 340 : 150, objectFit:"cover", display:"block" }}/></button>)}</div>}
     {videos.map(m => <video key={m.id} src={m.url} controls playsInline preload="metadata" style={{ width:"100%", maxHeight:360, borderRadius:12, marginTop:12, background:"#000" }}/>)}
+    {entry.media.filter(m => m.type === "file").map(m => <FileRow key={m.id} G={G} lang={lang} m={m}/>)}
     {previews.length > 0 && <div style={{ display:"flex", gap:10, overflowX:"auto", marginTop:12, paddingBottom:4 }}>{previews.map(p => <LinkPreviewCard key={p.url} G={G} preview={p} onExpand={() => onOpen("link", previews.indexOf(p))}/>)}</div>}
   </article>;
 }
@@ -67,7 +89,15 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
   const L = (es, en) => lang === "en" ? en : es;
   const [thread, setThread] = useState(undefined), [error, setError] = useState(null);
   const [adding, setAdding] = useState(false), [viewer, setViewer] = useState(null), [expanded, setExpanded] = useState(null);
-  const entries = thread ? [{ id:"thread", e:thread }, ...thread.updates.map(u => ({ id:u.id, e:u }))] : [];
+  // Publicaciones en curso (cola global): se muestran en su sitio con su propio estado, aunque el Thread se desmonte y vuelva a montarse.
+  const ops = useOutbox().filter(o => o.tradeId === tradeId), opById = Object.fromEntries(ops.map(o => [o.id, o]));
+  const opEntry = o => ({ id:o.id, content:o.content, created_at:o.createdAt, edited_at:null, media:o.files.map(f => ({ id:f.id, type:f.kind, url:f.url, file_name:f.file.name, mime_type:f.file.type, size_bytes:f.file.size, pending:true })) });
+  const pendingInitial = ops.find(o => o.kind === "initial");
+  const initialEntry = thread || (pendingInitial ? { ...opEntry(pendingInitial), updates:[] } : null);
+  const serverIds = new Set(thread ? thread.updates.map(u => u.id) : []);
+  const updates = [...(thread ? thread.updates : []), ...ops.filter(o => o.kind === "update" && !serverIds.has(o.id)).map(opEntry)]
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));   // orden por momento de envío, no por orden de finalización
+  const entries = initialEntry ? [{ id:"thread", e:initialEntry }, ...updates.map(u => ({ id:u.id, e:u }))] : [];
   const previewMap = usePreviewMap(entries.map(x => ({ id:x.id, text:x.e.content })));
   // Galería global: publicación inicial primero y después los updates, en el orden en que aparecen; se saltan los que no tienen multimedia.
   const gallery = { items:[], groups:[], at:{} };
@@ -81,14 +111,19 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
   const openViewer = (id, type, n) => { const a = gallery.at[id]; if (a) setViewer(a.start + (type === "image" ? n : type === "video" ? a.imgs + n : a.imgs + a.vids + n)); };
   const load = useCallback(async () => { setError(null); const { data, error } = await fetchThread(tradeId); if (error) setError(error); else setThread(data); }, [tradeId]);
   useEffect(() => { load(); }, [load]);
+  const publishedKey = ops.filter(o => o.status === "published").map(o => o.id).join();
+  useEffect(() => { if (publishedKey) load(); }, [publishedKey, load]);   // al terminar un envío se trae la versión guardada
 
   const bare = { background:"none", border:"none", cursor:"pointer", fontFamily:G.fontUI, fontSize:13, padding:"8px 0", color:G.accent };
   if (thread === undefined) return error
     ? <div style={{ padding:"20px 0" }}><p role="alert" style={{ color:G.red, fontSize:12, marginBottom:10 }}>{error}</p><button type="button" style={bare} onClick={load}>{L("Reintentar", "Retry")}</button></div>
     : <p role="status" style={{ fontSize:12, color:G.textSec, padding:"20px 0" }}>{L("Cargando Thread…", "Loading Thread…")}</p>;
 
-  const publishInitial = async payload => { const { data, error } = await createThread(tradeId, payload); if (error) return { error }; setThread({ ...data, media:[], updates:[] }); await load(); return {}; };
-  const publishUpdate = async payload => { const { error } = await addUpdate(tradeId, thread.id, payload); if (error) return { error }; setAdding(false); await load(); return {}; };
+  const publishInitial = payload => { enqueue({ kind:"initial", tradeId, ...payload }); };
+  const publishUpdate = payload => {   // no bloquea: se pueden redactar y enviar varios seguidos
+    const minTs = Math.max(0, ...[initialEntry, ...updates].map(e => new Date(e.created_at).getTime()));
+    enqueue({ kind:"update", tradeId, threadId:initialEntry.id, minTs, ...payload }); setAdding(false);
+  };
   const common = { G, lang, author };
   const editPost = (kind, id) => async content => { const { error } = await updatePost(kind, id, content); if (!error) await load(); return { error }; };
   const removePost = (kind, entry) => async () => {
@@ -104,21 +139,21 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
 
   return <div style={{ paddingTop:8 }}>
     {error && <p role="alert" style={{ color:G.red, fontSize:12, margin:"8px 0" }}>{error}</p>}
-    {thread === null
+    {!initialEntry
       ? <><p style={{ fontSize:13, color:G.textSec, padding:"16px 0 4px" }}>{L("Este trade aún no tiene publicación inicial. Es el contenido principal del hilo y se crea una sola vez.", "This trade has no initial post yet. It is the main content of the thread and is created once.")}</p>
           <ThreadComposer {...common} onExpand={setExpanded} draftId={`thread:${tradeId}:initial`} placeholder={L("Escribe la publicación inicial…", "Write the initial post…")} submitLabel={L("Publicar", "Publish")} onPublish={publishInitial}/></>
       : <>
-          <Post {...common} variant="initial" entry={thread} previews={previewMap.thread || []} onOpen={(t, n) => openViewer("thread", t, n)} onEdit={editPost("thread", thread.id)} onDelete={removePost("thread", thread)}/>
-          {thread.updates.length > 0 && <>
+          <Post {...common} variant="initial" entry={initialEntry} op={opById[initialEntry.id]} previews={previewMap.thread || []} onOpen={(t, n) => openViewer("thread", t, n)} onEdit={editPost("thread", initialEntry.id)} onDelete={removePost("thread", thread)}/>
+          {updates.length > 0 && <>
             <div style={{ display:"flex", alignItems:"center", gap:12, padding:"22px 0 16px" }}>
               <span style={{ fontSize:13, fontWeight:600 }}>Updates</span>
               <span aria-hidden="true" style={{ flex:1, height:1, background:`linear-gradient(90deg, ${G.borderHov}, transparent)` }}/>
             </div>
-            <ol style={{ listStyle:"none", padding:0, margin:0 }}>{thread.updates.map((u, i) => { const last = i === thread.updates.length - 1;
+            <ol style={{ listStyle:"none", padding:0, margin:0 }}>{updates.map((u, i) => { const last = i === updates.length - 1;
               return <li key={u.id} style={{ position:"relative", paddingLeft:26, paddingBottom:last ? 4 : 26 }}>
                 <span aria-hidden="true" data-node style={{ position:"absolute", left:3, top:8, width:9, height:9, boxSizing:"border-box", borderRadius:"50%", background:G.bg, border:`2px solid ${G.textSec}` }}/>
                 <span aria-hidden="true" data-line style={{ position:"absolute", left:7, top:19, width:1, ...(last ? { height:56, background:`linear-gradient(to bottom, ${G.borderHov}, transparent)` } : { bottom:-7, background:`linear-gradient(to bottom, ${G.borderHov}, ${G.border})` }) }}/>
-                <Post {...common} variant="update" entry={u} previews={previewMap[u.id] || []} onOpen={(t, n) => openViewer(u.id, t, n)} onEdit={editPost("update", u.id)} onDelete={removePost("update", u)}/>
+                <Post {...common} variant="update" entry={u} op={opById[u.id]} previews={previewMap[u.id] || []} onOpen={(t, n) => openViewer(u.id, t, n)} onEdit={editPost("update", u.id)} onDelete={removePost("update", u)}/>
               </li>; })}</ol></>}
           {adding
             ? <ThreadComposer {...common} onExpand={setExpanded} draftId={`thread:${tradeId}:update`} placeholder={L("Escribe un update…", "Write an update…")} submitLabel={L("Publicar update", "Publish update")} onPublish={publishUpdate} onCancel={() => setAdding(false)}/>
