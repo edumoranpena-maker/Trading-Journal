@@ -1,12 +1,14 @@
 // Pestaña Thread: publicación inicial + updates (cronológicos) con imágenes, vídeos y previsualización de enlaces.
 import { useState, useEffect, useCallback, useRef } from "react";
-import { fetchThread, updatePost, deletePost } from "../../services/backtestingThreadService";
-import { useOutbox, enqueue, retry, discard } from "../../lib/threadOutbox";
+import { fetchThread, updatePost, deletePost, editPostFiles, cleanPendingFiles } from "../../services/backtestingThreadService";
+import { useOutbox, enqueue, retry, discard, uuid } from "../../lib/threadOutbox";
 import { LinkifiedText, LinkPreviewCard, LinkExpandModal, usePreviewMap } from "../../lib/linkPreview";
 import ThreadViewer from "./ThreadViewer";
 import { useOverlay } from "../../lib/overlays";
 import ThreadComposer, { extOf, sizeOf } from "./ThreadComposer";
 import { openAndFocus, useComposerBack } from "./composerBack";
+import { useAttachments, AttachButtons, DropHint } from "./useAttachments";
+import ThreadAttachments from "./ThreadAttachments";
 
 // Menú ⋮ de cada publicación (Editar / Eliminar).
 function PostMenu({ G, lang, onEdit, onDelete }) {
@@ -49,7 +51,21 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
   const edited = entry.edited_at ? L("Editado", "Edited") : null;
   const Av = author.Avatar;
   const editRef = useRef(null), editBox = useRef(null);
-  const confirmEl = useComposerBack({ isOpen:editing, dirty:text !== entry.content, busy, onDiscard:() => { setErr(null); setEditing(false); }, inputRef:editRef, rootRef:editBox, G, lang });
+  const att = useAttachments({ lang, rootRef:editBox, active:editing, disabled:busy });
+  const original = useRef([]), newIds = useRef({});                  // adjuntos al empezar a editar e ids definitivos de los nuevos
+  const canFiles = !entry.media.some(m => m.pending);                // aún sin confirmar en el servidor: solo texto
+  const filesChanged = editing && canFiles && att.files.map(x => x.id).join() !== original.current.map(m => m.id).join();
+  function startEdit() {
+    original.current = canFiles ? entry.media : []; newIds.current = {};
+    setText(entry.content); setErr(null); att.setError(null);
+    att.setFiles(original.current.map(m => ({ id:m.id, kind:m.type, url:m.url, existing:true, file:{ name:m.file_name || "", type:m.mime_type || "", size:m.size_bytes || 0 } })));
+    setEditing(true);
+  }
+  function closeEdit() {
+    att.files.forEach(x => !x.existing && x.url && URL.revokeObjectURL(x.url));
+    att.setFiles([]); setErr(null); setEditing(false);
+  }
+  const confirmEl = useComposerBack({ isOpen:editing, dirty:text !== entry.content || filesChanged, busy, onDiscard:closeEdit, inputRef:editRef, rootRef:editBox, G, lang });
   const [flash, setFlash] = useState(false);
   const status = op?.status;
   const statusEl = (status || flash) && <span role="status" style={{ display:"inline-flex", alignItems:"center", gap:8, flexWrap:"wrap", fontSize:11, color:status === "error" ? G.red : status === "publishing" ? G.textSec : G.accent }}>
@@ -58,12 +74,14 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
     {status === "error" && <><button type="button" onClick={() => retry(op.id)} style={{ background:"none", border:"none", color:G.red, textDecoration:"underline", cursor:"pointer", fontSize:11, padding:0 }}>{L("Reintentar", "Retry")}</button>
       <button type="button" onClick={() => { if (window.confirm(L("¿Descartar esta publicación y sus archivos?", "Discard this post and its files?"))) discard(op.id); }} style={{ background:"none", border:"none", color:G.textMuted, cursor:"pointer", fontSize:11, padding:0 }}>{L("Descartar", "Discard")}</button></>}
   </span>;
-  const menu = status === "publishing" || status === "error" ? null : <PostMenu G={G} lang={lang} onEdit={() => openAndFocus(() => { setText(entry.content); setErr(null); setEditing(true); }, editRef)} onDelete={onDelete}/>;
+  const menu = status === "publishing" || status === "error" ? null : <PostMenu G={G} lang={lang} onEdit={() => openAndFocus(startEdit, editRef)} onDelete={onDelete}/>;
 
+  const bare = { background:"none", border:"none", cursor:"pointer", fontFamily:G.fontUI, fontSize:12, padding:"6px 2px", color:G.textSec, display:"inline-flex", alignItems:"center", gap:6 };
   async function save() {
-    if (!text.trim() && !entry.media.length) return setErr(L("La publicación no puede quedar vacía.", "The post cannot be empty."));
-    setBusy(true); const { error } = await onEdit(text.trim()); setBusy(false);
-    if (error) setErr(error); else { setEditing(false); setFlash(true); setTimeout(() => setFlash(false), 3000); }
+    if (!text.trim() && !(canFiles ? att.files.length : entry.media.length)) return setErr(L("La publicación no puede quedar vacía.", "The post cannot be empty."));
+    const changes = filesChanged ? { original:original.current, items:att.files.map(x => ({ id:x.existing ? x.id : (newIds.current[x.id] ||= uuid()), kind:x.kind, existing:x.existing, file:x.file })) } : null;
+    setErr(null); setBusy(true); const { error } = await onEdit(text.trim(), changes); setBusy(false);
+    if (error) setErr(error); else { closeEdit(); setFlash(true); setTimeout(() => setFlash(false), 3000); }
   }
   return <article style={{ padding:variant === "initial" ? "18px 0 8px" : 0 }}>
     {(status || flash) && variant === "initial" && <div style={{ marginBottom:8 }}>{statusEl}</div>}
@@ -78,19 +96,22 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
           <div style={{ flex:1, minWidth:0, fontSize:12, color:G.textMuted, letterSpacing:"0.02em" }}><time dateTime={entry.created_at}>{when}</time> {L("por", "by")} {author.name}{edited && ` · ${edited}`}{statusEl && <> · {statusEl}</>}</div>{menu}</div>}
     <div style={{ opacity:status === "publishing" ? 0.55 : 1, transition:"opacity 0.2s" }}>
     {editing
-      ? <div ref={editBox} data-composer><textarea ref={editRef} aria-label={L("Editar texto", "Edit text")} value={text} onChange={e => setText(e.target.value)} rows={4} disabled={busy} style={{ width:"100%", background:G.bg, border:`1px solid ${G.border}`, borderRadius:10, padding:"10px 12px", color:G.textPrimary, fontSize:14, lineHeight:1.6, fontFamily:G.fontUI, fieldSizing:"content", resize:"vertical" }}/>
-          {err && <p role="alert" style={{ fontSize:11, color:G.red, marginTop:6 }}>{err}</p>}
-          <div style={{ display:"flex", gap:12, justifyContent:"flex-end", marginTop:8 }}>
-            <button type="button" disabled={busy} onClick={() => setEditing(false)} style={{ background:"none", border:"none", color:G.textSec, cursor:"pointer", fontSize:12 }}>{L("Cancelar", "Cancel")}</button>
+      ? <div ref={editBox} data-composer data-editing {...att.dnd} onPaste={att.onPaste} style={{ position:"relative" }}>{att.dragging && <DropHint G={G} lang={lang}/>}<textarea ref={editRef} aria-label={L("Editar texto", "Edit text")} value={text} onChange={e => setText(e.target.value)} rows={4} disabled={busy} style={{ width:"100%", background:G.bg, border:`1px solid ${G.border}`, borderRadius:10, padding:"10px 12px", color:G.textPrimary, fontSize:14, lineHeight:1.6, fontFamily:G.fontUI, fieldSizing:"content", resize:"vertical" }}/>
+          {canFiles && <div style={{ pointerEvents:busy ? "none" : undefined, opacity:busy ? 0.55 : 1 }}>
+            <ThreadAttachments G={G} lang={lang} files={att.files} setFiles={att.setFiles} onRemove={att.remove} bare={bare}/></div>}
+          {(err || att.error) && <p role="alert" style={{ fontSize:11, color:G.red, marginTop:6 }}>{err || att.error}</p>}
+          <div style={{ display:"flex", gap:12, alignItems:"center", justifyContent:"flex-end", marginTop:8 }}>
+            {canFiles && <><fieldset disabled={busy} style={{ display:"flex", gap:6, border:"none", padding:0, margin:0 }}><AttachButtons lang={lang} pick={att.pick} compact bare={bare}/></fieldset><span style={{ flex:1 }}/></>}
+            <button type="button" disabled={busy} onClick={closeEdit} style={{ background:"none", border:"none", color:G.textSec, cursor:"pointer", fontSize:12 }}>{L("Cancelar", "Cancel")}</button>
             <button type="button" disabled={busy} onClick={save} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"8px 18px", fontWeight:600, fontSize:12, cursor:"pointer" }}>{busy ? L("Guardando…", "Saving…") : err ? L("Reintentar", "Retry") : L("Guardar", "Save")}</button></div></div>
       : entry.content && <p style={{ fontSize:15, lineHeight:1.65, whiteSpace:"pre-wrap", overflowWrap:"anywhere" }}><LinkifiedText G={G} text={entry.content}/></p>}
-    {blocks.map(({ type, items }) => { const count = items.length, odd = count >= 3 && count % 2 === 1;   // la última imagen ocupa el espacio que quedaría vacío
+    {!(editing && canFiles) && blocks.map(({ type, items }) => { const count = items.length, odd = count >= 3 && count % 2 === 1;   // la última imagen ocupa el espacio que quedaría vacío
       return type === "video"
         ? <video key={items[0].m.id} src={items[0].m.url} controls playsInline preload="metadata" style={{ width:"100%", maxHeight:360, borderRadius:12, marginTop:12, background:"#000" }}/>
         : <div key={items[0].m.id} style={{ display:"grid", gridTemplateColumns:count === 1 ? "1fr" : "1fr 1fr", gap:6, marginTop:12 }}>{items.map(({ m, n }, k) =>
             <button key={m.id} type="button" onClick={() => onOpen("media", n)} aria-label={m.file_name || "Imagen"} style={{ padding:0, border:"none", background:G.surfaceHov, borderRadius:12, overflow:"hidden", cursor:"zoom-in", gridColumn:odd && k === count - 1 ? "1 / -1" : undefined }}>
               <img src={m.url} alt={m.file_name || ""} loading="lazy" style={{ width:"100%", height:count === 1 ? "auto" : 150, maxHeight:count === 1 ? 340 : 150, objectFit:"cover", display:"block" }}/></button>)}</div>; })}
-    {entry.media.filter(m => m.type === "file").map(m => <FileRow key={m.id} G={G} lang={lang} m={m}/>)}
+    {!(editing && canFiles) && entry.media.filter(m => m.type === "file").map(m => <FileRow key={m.id} G={G} lang={lang} m={m}/>)}
     {previews.length > 0 && <div style={{ display:"flex", gap:10, overflowX:"auto", marginTop:12, paddingBottom:4 }}>{previews.map(p => <LinkPreviewCard key={p.url} G={G} preview={p} onExpand={() => onOpen("link", previews.indexOf(p))}/>)}</div>}
     </div>
     {confirmEl}
@@ -124,6 +145,7 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
   const openViewer = (id, type, n) => { const a = gallery.at[id]; if (a) setViewer(a.start + (type === "media" ? n : a.visual + n)); };
   const load = useCallback(async () => { setError(null); const { data, error } = await fetchThread(tradeId); if (error) setError(error); else setThread(data); }, [tradeId]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { cleanPendingFiles(); }, []);
   const publishedKey = ops.filter(o => o.status === "published").map(o => o.id).join();
   useEffect(() => { if (publishedKey) load(); }, [publishedKey, load]);   // al terminar un envío se trae la versión guardada
 
@@ -138,7 +160,11 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
     enqueue({ kind:"update", tradeId, threadId:initialEntry.id, minTs, ...payload }); setAdding(false);
   };
   const common = { G, lang, author };
-  const editPost = (kind, id) => async content => { const { error } = await updatePost(kind, id, content); if (!error) await load(); return { error }; };
+  const editPost = (kind, id) => async (content, changes) => {   // solo texto: como siempre; con cambios de adjuntos: transacción
+    const { error } = changes ? await editPostFiles({ tradeId, kind, id, content, ...changes }) : await updatePost(kind, id, content);
+    if (!error || changes) await load();                          // si falló sin respuesta, mostrar lo que hay realmente
+    return { error };
+  };
   const removePost = (kind, entry) => async () => {
     const n = kind === "thread" ? thread.updates.length : 0;
     const q = kind === "update" ? L("¿Eliminar este update y sus archivos?", "Delete this update and its files?")
