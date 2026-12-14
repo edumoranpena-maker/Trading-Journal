@@ -12,7 +12,7 @@ const revoke = o => o.files.forEach(f => f.url && URL.revokeObjectURL(f.url));
 const remove = id => { const o = ops.find(x => x.id === id); if (o) { revoke(o); ops = ops.filter(x => x.id !== id); notify(); } };
 
 // crypto.randomUUID solo existe en contextos seguros (https/localhost); en http por red local hace falta un respaldo.
-const uuid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
+export const uuid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
 
 export const useOutbox = () => useSyncExternalStore(cb => { subs.add(cb); return () => subs.delete(cb); }, () => ops);
 
