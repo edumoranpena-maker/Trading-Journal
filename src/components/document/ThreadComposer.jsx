@@ -5,6 +5,7 @@ import { useState, useRef, useEffect } from "react";
 import { useDraftState } from "../../lib/persist";
 import { useLinkPreviews, LinkPreviewCard } from "../../lib/linkPreview";
 import { useFinePointer } from "../../lib/useFinePointer";
+import { useComposerBack } from "./composerBack";
 
 const MAX_MB = 50;
 const kindOf = f => f.type.startsWith("image/") ? "image" : f.type.startsWith("video/") ? "video" : "file";
@@ -12,7 +13,7 @@ export const extOf = name => ((name || "").includes(".") ? name.split(".").pop()
 export const sizeOf = b => b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
 const svg = c => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{c}</svg>;
 
-export default function ThreadComposer({ G, lang, draftId, placeholder, submitLabel, onPublish, onCancel, onExpand }) {
+export default function ThreadComposer({ G, lang, draftId, placeholder, submitLabel, onPublish, onCancel, onExpand, inputRef }) {
   const L = (es, en) => lang === "en" ? en : es;
   const [f, setF, dr] = useDraftState(draftId, null, () => ({ text:"" }));
   const [files, setFiles] = useState([]);          // { id, file, kind, url }
@@ -68,14 +69,24 @@ export default function ThreadComposer({ G, lang, draftId, placeholder, submitLa
   }
   const cancel = () => { if ((f.text.trim() || files.length) && !window.confirm(L("¿Descartar lo que has escrito?", "Discard what you wrote?"))) return; dr.clear(); onCancel?.(); };
 
+  const ownRef = useRef(null), textRef = inputRef || ownRef;
+  // Con «Cancelar» (updates) es un modal mientras está abierto; la publicación inicial, fija, solo cuando tiene contenido.
+  const dirty = !!(f.text.trim() || files.length);
+  const discardAll = () => {
+    if (onCancel) { dr.clear(); return onCancel(); }
+    files.forEach(x => x.url && URL.revokeObjectURL(x.url));
+    dr.discard(); setFiles([]); setError(null);
+  };
+  const confirmEl = useComposerBack({ isOpen:!!onCancel || dirty, dirty, onDiscard:discardAll, inputRef:textRef, rootRef, G, lang });
+
   const bare = { background:"none", border:"none", cursor:"pointer", fontFamily:G.fontUI, fontSize:12, padding:"6px 2px", color:G.textSec, display:"inline-flex", alignItems:"center", gap:6 };
   const empty = !f.text.trim() && !files.length;
   const compact = width < (onCancel ? 350 : 290);   // en pantallas estrechas los adjuntos pasan a solo icono para que todo quepa en una línea
   const publishBtn = <button type="button" onClick={publish} disabled={empty} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:compact ? "8px 14px" : "9px 20px", fontWeight:600, fontSize:12, cursor:"pointer", opacity:empty ? 0.5 : 1, flexShrink:0 }}>{submitLabel}</button>;
-  return <div ref={rootRef} {...dnd} style={{ position:"relative", borderTop:`1px solid ${G.border}`, padding:"16px 0" }} onPaste={e => pasteRef.current(e)}>
+  return <div ref={rootRef} data-composer {...dnd} style={{ position:"relative", borderTop:`1px solid ${G.border}`, padding:"16px 0" }} onPaste={e => pasteRef.current(e)}>
     {dragging && <div aria-hidden="true" style={{ position:"absolute", top:6, left:"50%", transform:"translateX(-50%)", zIndex:5, pointerEvents:"none", padding:"5px 12px", borderRadius:999, fontSize:11, whiteSpace:"nowrap", background:G.surface, border:`1px solid ${G.border}`, color:G.textSec }}>{L("Suelta tu archivo para insertarlo", "Drop your file to insert it")}</div>}
     {dr.restored && <p role="status" style={{ fontSize:11, color:G.yellow, marginBottom:8 }}>{L("Borrador sin guardar recuperado.", "Unsaved draft restored.")}</p>}
-    <textarea aria-label={L("Texto", "Text")} rows={4} value={f.text} onChange={e => setF({ text:e.target.value })} placeholder={placeholder}
+    <textarea ref={textRef} aria-label={L("Texto", "Text")} rows={4} value={f.text} onChange={e => setF({ text:e.target.value })} placeholder={placeholder}
       style={{ width:"100%", resize:"vertical", background:G.bg, border:`1px solid ${G.border}`, borderRadius:10, padding:"10px 12px", color:G.textPrimary, fontSize:14, lineHeight:1.6, outline:"none", fontFamily:G.fontUI, fieldSizing:"content", minHeight:96 }}/>
     {files.length > 0 && <div style={{ display:"flex", flexWrap:"wrap", gap:8, marginTop:10 }}>{files.map(x => x.kind === "file"
       ? <div key={x.id} style={{ display:"flex", alignItems:"center", gap:8, border:`1px solid ${G.border}`, borderRadius:10, padding:"6px 6px 6px 8px", maxWidth:"100%" }}>
@@ -97,5 +108,6 @@ export default function ThreadComposer({ G, lang, draftId, placeholder, submitLa
       {publishBtn}
       {onCancel && <button type="button" style={{ ...bare, flexShrink:0 }} onClick={cancel}>{L("Cancelar", "Cancel")}</button>}
     </div>
+    {confirmEl}
   </div>;
 }

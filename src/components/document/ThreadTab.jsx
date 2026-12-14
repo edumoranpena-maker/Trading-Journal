@@ -6,6 +6,7 @@ import { LinkifiedText, LinkPreviewCard, LinkExpandModal, usePreviewMap } from "
 import ThreadViewer from "./ThreadViewer";
 import { useOverlay } from "../../lib/overlays";
 import ThreadComposer, { extOf, sizeOf } from "./ThreadComposer";
+import { openAndFocus, useComposerBack } from "./composerBack";
 
 // Menú ⋮ de cada publicación (Editar / Eliminar).
 function PostMenu({ G, lang, onEdit, onDelete }) {
@@ -42,6 +43,8 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
   const when = new Date(entry.created_at).toLocaleString(lang === "en" ? "en-US" : "es-ES", { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }).toUpperCase();
   const edited = entry.edited_at ? L("Editado", "Edited") : null;
   const Av = author.Avatar;
+  const editRef = useRef(null), editBox = useRef(null);
+  const confirmEl = useComposerBack({ isOpen:editing, dirty:text !== entry.content, busy, onDiscard:() => { setErr(null); setEditing(false); }, inputRef:editRef, rootRef:editBox, G, lang });
   const [flash, setFlash] = useState(false);
   const status = op?.status;
   const statusEl = (status || flash) && <span role="status" style={{ display:"inline-flex", alignItems:"center", gap:8, flexWrap:"wrap", fontSize:11, color:status === "error" ? G.red : status === "publishing" ? G.textSec : G.accent }}>
@@ -50,7 +53,7 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
     {status === "error" && <><button type="button" onClick={() => retry(op.id)} style={{ background:"none", border:"none", color:G.red, textDecoration:"underline", cursor:"pointer", fontSize:11, padding:0 }}>{L("Reintentar", "Retry")}</button>
       <button type="button" onClick={() => { if (window.confirm(L("¿Descartar esta publicación y sus archivos?", "Discard this post and its files?"))) discard(op.id); }} style={{ background:"none", border:"none", color:G.textMuted, cursor:"pointer", fontSize:11, padding:0 }}>{L("Descartar", "Discard")}</button></>}
   </span>;
-  const menu = status === "publishing" || status === "error" ? null : <PostMenu G={G} lang={lang} onEdit={() => { setText(entry.content); setErr(null); setEditing(true); }} onDelete={onDelete}/>;
+  const menu = status === "publishing" || status === "error" ? null : <PostMenu G={G} lang={lang} onEdit={() => openAndFocus(() => { setText(entry.content); setErr(null); setEditing(true); }, editRef)} onDelete={onDelete}/>;
   const odd = images.length >= 3 && images.length % 2 === 1;   // la última imagen ocupa el espacio que quedaría vacío
 
   async function save() {
@@ -70,7 +73,7 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
       : <div style={{ display:"flex", alignItems:"center", gap:8, minHeight:24, marginBottom:8 }}>
           <div style={{ flex:1, minWidth:0, fontSize:12, color:G.textMuted, letterSpacing:"0.02em" }}><time dateTime={entry.created_at}>{when}</time> {L("por", "by")} {author.name}{edited && ` · ${edited}`}{statusEl && <> · {statusEl}</>}</div>{menu}</div>}
     {editing
-      ? <div><textarea aria-label={L("Editar texto", "Edit text")} value={text} onChange={e => setText(e.target.value)} rows={4} disabled={busy} style={{ width:"100%", background:G.bg, border:`1px solid ${G.border}`, borderRadius:10, padding:"10px 12px", color:G.textPrimary, fontSize:14, lineHeight:1.6, fontFamily:G.fontUI, fieldSizing:"content", resize:"vertical" }}/>
+      ? <div ref={editBox} data-composer><textarea ref={editRef} aria-label={L("Editar texto", "Edit text")} value={text} onChange={e => setText(e.target.value)} rows={4} disabled={busy} style={{ width:"100%", background:G.bg, border:`1px solid ${G.border}`, borderRadius:10, padding:"10px 12px", color:G.textPrimary, fontSize:14, lineHeight:1.6, fontFamily:G.fontUI, fieldSizing:"content", resize:"vertical" }}/>
           {err && <p role="alert" style={{ fontSize:11, color:G.red, marginTop:6 }}>{err}</p>}
           <div style={{ display:"flex", gap:12, justifyContent:"flex-end", marginTop:8 }}>
             <button type="button" disabled={busy} onClick={() => setEditing(false)} style={{ background:"none", border:"none", color:G.textSec, cursor:"pointer", fontSize:12 }}>{L("Cancelar", "Cancel")}</button>
@@ -82,6 +85,7 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
     {videos.map(m => <video key={m.id} src={m.url} controls playsInline preload="metadata" style={{ width:"100%", maxHeight:360, borderRadius:12, marginTop:12, background:"#000" }}/>)}
     {entry.media.filter(m => m.type === "file").map(m => <FileRow key={m.id} G={G} lang={lang} m={m}/>)}
     {previews.length > 0 && <div style={{ display:"flex", gap:10, overflowX:"auto", marginTop:12, paddingBottom:4 }}>{previews.map(p => <LinkPreviewCard key={p.url} G={G} preview={p} onExpand={() => onOpen("link", previews.indexOf(p))}/>)}</div>}
+    {confirmEl}
   </article>;
 }
 
@@ -89,6 +93,7 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
   const L = (es, en) => lang === "en" ? en : es;
   const [thread, setThread] = useState(undefined), [error, setError] = useState(null);
   const [adding, setAdding] = useState(false), [viewer, setViewer] = useState(null), [expanded, setExpanded] = useState(null);
+  const composerRef = useRef(null);
   // Publicaciones en curso (cola global): se muestran en su sitio con su propio estado, aunque el Thread se desmonte y vuelva a montarse.
   const ops = useOutbox().filter(o => o.tradeId === tradeId), opById = Object.fromEntries(ops.map(o => [o.id, o]));
   const opEntry = o => ({ id:o.id, content:o.content, created_at:o.createdAt, edited_at:null, media:o.files.map(f => ({ id:f.id, type:f.kind, url:f.url, file_name:f.file.name, mime_type:f.file.type, size_bytes:f.file.size, pending:true })) });
@@ -140,7 +145,7 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
   return <div style={{ paddingTop:8 }}>
     {error && <p role="alert" style={{ color:G.red, fontSize:12, margin:"8px 0" }}>{error}</p>}
     {!initialEntry
-      ? <><p style={{ fontSize:13, color:G.textSec, padding:"16px 0 4px" }}>{L("Este trade aún no tiene publicación inicial. Es el contenido principal del hilo y se crea una sola vez.", "This trade has no initial post yet. It is the main content of the thread and is created once.")}</p>
+      ? <><p style={{ fontSize:13, color:G.textSec, padding:"16px 0 4px" }}>{L("Este trade aún no tiene publicaciones", "This trade has no posts yet")}</p>
           <ThreadComposer {...common} onExpand={setExpanded} draftId={`thread:${tradeId}:initial`} placeholder={L("Escribe la publicación inicial…", "Write the initial post…")} submitLabel={L("Publicar", "Publish")} onPublish={publishInitial}/></>
       : <>
           <Post {...common} variant="initial" entry={initialEntry} op={opById[initialEntry.id]} previews={previewMap.thread || []} onOpen={(t, n) => openViewer("thread", t, n)} onEdit={editPost("thread", initialEntry.id)} onDelete={removePost("thread", thread)}/>
@@ -156,8 +161,8 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
                 <Post {...common} variant="update" entry={u} op={opById[u.id]} previews={previewMap[u.id] || []} onOpen={(t, n) => openViewer(u.id, t, n)} onEdit={editPost("update", u.id)} onDelete={removePost("update", u)}/>
               </li>; })}</ol></>}
           {adding
-            ? <ThreadComposer {...common} onExpand={setExpanded} draftId={`thread:${tradeId}:update`} placeholder={L("Escribe un update…", "Write an update…")} submitLabel={L("Publicar", "Publish")} onPublish={publishUpdate} onCancel={() => setAdding(false)}/>
-            : <div style={{ paddingTop:10 }}><button type="button" style={bare} onClick={() => setAdding(true)}>+ {L("Añadir update", "Add update")}</button></div>}
+            ? <ThreadComposer {...common} inputRef={composerRef} onExpand={setExpanded} draftId={`thread:${tradeId}:update`} placeholder={L("Escribe un update…", "Write an update…")} submitLabel={L("Publicar", "Publish")} onPublish={publishUpdate} onCancel={() => setAdding(false)}/>
+            : <div style={{ paddingTop:10 }}><button type="button" style={bare} onClick={() => openAndFocus(() => setAdding(true), composerRef)}>+ {L("Añadir update", "Add update")}</button></div>}
         </>}
     {viewer !== null && gallery.items[viewer] && <ThreadViewer G={G} lang={lang} items={gallery.items} groups={gallery.groups} start={viewer} onClose={() => setViewer(null)}/>}
     <LinkExpandModal G={G} lang={lang} preview={expanded} onClose={() => setExpanded(null)}/>
