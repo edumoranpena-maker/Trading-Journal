@@ -39,5 +39,6 @@ export const fetchTrades = sessionId => run(trades().select("*").eq("session_id"
 export const deleteTrade = id => run(trades().delete().eq("id", id).select().single());
 export function saveTrade(sessionId, t) {
   const row = { ...Object.fromEntries(TRADE.map(k => [k, t[k]])), session_id:sessionId };
-  return run((t.id ? trades().update(row).eq("id", t.id) : trades().insert(row)).select().single());
+  return run((t.id ? trades().update(row).eq("id", t.id) : trades().insert(row)).select().single())
+    .then(r => /validez/i.test(r.error || "") ? { ...r, error:"Falta ejecutar supabase/migrations/010_backtesting_trades_validez_5.sql" } : r);
 }
