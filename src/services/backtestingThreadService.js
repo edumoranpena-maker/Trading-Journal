@@ -3,7 +3,7 @@
 import { supabase } from "../lib/supabaseClient";
 
 const BUCKET = "backtesting-media", MAX_MB = 50;
-const fail = e => ({ data:null, error:/backtesting_thread_media_type_check|mime_type|size_bytes/i.test(e?.message || "") ? "Falta ejecutar supabase/migrations/008_backtesting_thread_files.sql" : /edited_at/i.test(e?.message || "") ? "Falta ejecutar supabase/migrations/007_backtesting_thread_edited.sql" : /relation .* does not exist|Could not find the table|Bucket not found/i.test(e?.message || "") ? "Falta ejecutar supabase/migrations/006_backtesting_thread.sql" : (e?.message || String(e)) });
+const fail = e => ({ data:null, error:/edit_backtesting_thread_post/i.test(e?.message || "") && /find the function/i.test(e.message) ? "Falta ejecutar supabase/migrations/009_backtesting_thread_edit_media.sql" : /backtesting_thread_media_type_check|mime_type|size_bytes/i.test(e?.message || "") ? "Falta ejecutar supabase/migrations/008_backtesting_thread_files.sql" : /edited_at/i.test(e?.message || "") ? "Falta ejecutar supabase/migrations/007_backtesting_thread_edited.sql" : /relation .* does not exist|Could not find the table|Bucket not found/i.test(e?.message || "") ? "Falta ejecutar supabase/migrations/006_backtesting_thread.sql" : (e?.message || String(e)) });
 const removeFiles = paths => paths.length ? supabase.storage.from(BUCKET).remove(paths).catch(() => {}) : Promise.resolve();
 
 export async function fetchThread(tradeId) {
@@ -57,6 +57,57 @@ export async function updatePost(kind, id, content) {
     return { data, error:null };
   } catch (e) { return fail(e); }
 }
+// ── Edición de adjuntos ─────────────────────────────────────────
+// Regla: un archivo de Storage solo se borra si NINGUNA fila lo referencia. Antes de subir o quitar, sus rutas se anotan
+// en el dispositivo; si algo queda a medias (fallo de red, app cerrada), se revisan más tarde con la misma regla.
+const QUEUE = "px:thread-cleanup", STALE = 60 * 60 * 1000, active = new Set();
+const readQueue = () => { try { return JSON.parse(localStorage.getItem(QUEUE)) || {}; } catch { return {}; } };
+const writeQueue = q => { try { localStorage.setItem(QUEUE, JSON.stringify(q)); } catch { /* sin almacenamiento */ } };
+const enqueuePaths = paths => { const q = readQueue(); paths.forEach(p => { q[p] = Date.now(); }); writeQueue(q); };
+
+async function removeUnreferenced(paths) {
+  if (!paths.length) return;
+  try {
+    const { data, error } = await supabase.from("backtesting_thread_media").select("storage_path").in("storage_path", paths);
+    if (error || !data) return;                       // ante la duda no se borra
+    const used = new Set(data.map(m => m.storage_path)), free = paths.filter(p => !used.has(p));
+    if (free.length && (await supabase.storage.from(BUCKET).remove(free)).error) return;
+    const q = readQueue(); paths.forEach(p => delete q[p]); writeQueue(q);
+  } catch { /* se reintentará */ }
+}
+export const cleanPendingFiles = () => removeUnreferenced(Object.entries(readQueue()).filter(([p, at]) => !active.has(p) && Date.now() - at > STALE).map(([p]) => p));
+
+// Guarda texto y adjuntos. `original`: adjuntos al empezar a editar. `items`: los finales, en orden.
+export async function editPostFiles({ tradeId, kind, id, content, original, items }) {
+  const folder = `${tradeId}/${kind === "thread" ? "thread" : "updates"}`;
+  const fresh = items.filter(x => !x.existing).map(x => {
+    const ext = (x.file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "bin";
+    return { ...x, path:`${folder}/${id}-${x.id}.${ext}` };
+  });
+  const keep = new Set(items.map(x => x.id)), removed = original.filter(m => !keep.has(m.id));
+  const newPaths = fresh.map(x => x.path), paths = [...newPaths, ...removed.map(m => m.storage_path).filter(Boolean)];
+  enqueuePaths(paths); paths.forEach(p => active.add(p));
+  let sent = false;
+  try {
+    const rows = {};
+    for (const x of fresh) {
+      const { data, error } = await supabase.storage.from(BUCKET).upload(x.path, x.file, { upsert:true, cacheControl:"3600", contentType:x.file.type || "application/octet-stream" });
+      if (error) throw error;
+      rows[x.id] = { id:x.id, type:x.kind, url:supabase.storage.from(BUCKET).getPublicUrl(data.path).data.publicUrl, storage_path:data.path, file_name:x.file.name, mime_type:x.file.type || null, size_bytes:x.file.size };
+    }
+    sent = true;
+    const { error } = await supabase.rpc("edit_backtesting_thread_post", { p_kind:kind, p_id:id, p_content:content, p_media:items.map(x => rows[x.id] || { id:x.id }), p_remove:removed.map(m => m.id) });
+    if (error) throw error;
+    await removeUnreferenced(paths);                  // confirmado: se borran los quitados; los nuevos quedan referenciados
+    return { error:null };
+  } catch (e) {
+    // Si la base de datos respondió con un error (o ni se llegó a enviar), no cambió nada: limpiar lo recién subido.
+    // Sin respuesta no se sabe si se guardó: no se toca nada y se revisa más tarde.
+    if (!sent || e?.code) await removeUnreferenced(paths);
+    return { error:fail(e).error };
+  } finally { paths.forEach(p => active.delete(p)); }
+}
+
 // Eliminar una publicación: se borran sus filas (en cascada, también los updates si es la inicial) y sus archivos de Storage.
 export async function deletePost(kind, id, storagePaths) {
   try {
