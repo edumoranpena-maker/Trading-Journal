@@ -39,7 +39,12 @@ function FileRow({ G, lang, m }) {
 function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, onDelete }) {
   const L = (es, en) => lang === "en" ? en : es;
   const [editing, setEditing] = useState(false), [text, setText] = useState(entry.content), [busy, setBusy] = useState(false), [err, setErr] = useState(null);
-  const images = entry.media.filter(m => m.type === "image"), videos = entry.media.filter(m => m.type === "video");
+  const visual = entry.media.filter(m => m.type === "image" || m.type === "video");
+  const blocks = visual.reduce((out, m, n) => {   // imágenes seguidas comparten cuadrícula; cada vídeo va en su sitio
+    const last = out[out.length - 1];
+    if (m.type === "image" && last?.type === "image") last.items.push({ m, n }); else out.push({ type:m.type, items:[{ m, n }] });
+    return out;
+  }, []);
   const when = new Date(entry.created_at).toLocaleString(lang === "en" ? "en-US" : "es-ES", { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }).toUpperCase();
   const edited = entry.edited_at ? L("Editado", "Edited") : null;
   const Av = author.Avatar;
@@ -54,7 +59,6 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
       <button type="button" onClick={() => { if (window.confirm(L("¿Descartar esta publicación y sus archivos?", "Discard this post and its files?"))) discard(op.id); }} style={{ background:"none", border:"none", color:G.textMuted, cursor:"pointer", fontSize:11, padding:0 }}>{L("Descartar", "Discard")}</button></>}
   </span>;
   const menu = status === "publishing" || status === "error" ? null : <PostMenu G={G} lang={lang} onEdit={() => openAndFocus(() => { setText(entry.content); setErr(null); setEditing(true); }, editRef)} onDelete={onDelete}/>;
-  const odd = images.length >= 3 && images.length % 2 === 1;   // la última imagen ocupa el espacio que quedaría vacío
 
   async function save() {
     if (!text.trim() && !entry.media.length) return setErr(L("La publicación no puede quedar vacía.", "The post cannot be empty."));
@@ -80,10 +84,12 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
             <button type="button" disabled={busy} onClick={() => setEditing(false)} style={{ background:"none", border:"none", color:G.textSec, cursor:"pointer", fontSize:12 }}>{L("Cancelar", "Cancel")}</button>
             <button type="button" disabled={busy} onClick={save} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"8px 18px", fontWeight:600, fontSize:12, cursor:"pointer" }}>{busy ? L("Guardando…", "Saving…") : err ? L("Reintentar", "Retry") : L("Guardar", "Save")}</button></div></div>
       : entry.content && <p style={{ fontSize:15, lineHeight:1.65, whiteSpace:"pre-wrap", overflowWrap:"anywhere" }}><LinkifiedText G={G} text={entry.content}/></p>}
-    {images.length > 0 && <div style={{ display:"grid", gridTemplateColumns:images.length === 1 ? "1fr" : "1fr 1fr", gap:6, marginTop:12 }}>{images.map((m, n) =>
-      <button key={m.id} type="button" onClick={() => onOpen("image", n)} aria-label={m.file_name || "Imagen"} style={{ padding:0, border:"none", background:G.surfaceHov, borderRadius:12, overflow:"hidden", cursor:"zoom-in", gridColumn:odd && n === images.length - 1 ? "1 / -1" : undefined }}>
-        <img src={m.url} alt={m.file_name || ""} loading="lazy" style={{ width:"100%", height:images.length === 1 ? "auto" : 150, maxHeight:images.length === 1 ? 340 : 150, objectFit:"cover", display:"block" }}/></button>)}</div>}
-    {videos.map(m => <video key={m.id} src={m.url} controls playsInline preload="metadata" style={{ width:"100%", maxHeight:360, borderRadius:12, marginTop:12, background:"#000" }}/>)}
+    {blocks.map(({ type, items }) => { const count = items.length, odd = count >= 3 && count % 2 === 1;   // la última imagen ocupa el espacio que quedaría vacío
+      return type === "video"
+        ? <video key={items[0].m.id} src={items[0].m.url} controls playsInline preload="metadata" style={{ width:"100%", maxHeight:360, borderRadius:12, marginTop:12, background:"#000" }}/>
+        : <div key={items[0].m.id} style={{ display:"grid", gridTemplateColumns:count === 1 ? "1fr" : "1fr 1fr", gap:6, marginTop:12 }}>{items.map(({ m, n }, k) =>
+            <button key={m.id} type="button" onClick={() => onOpen("media", n)} aria-label={m.file_name || "Imagen"} style={{ padding:0, border:"none", background:G.surfaceHov, borderRadius:12, overflow:"hidden", cursor:"zoom-in", gridColumn:odd && k === count - 1 ? "1 / -1" : undefined }}>
+              <img src={m.url} alt={m.file_name || ""} loading="lazy" style={{ width:"100%", height:count === 1 ? "auto" : 150, maxHeight:count === 1 ? 340 : 150, objectFit:"cover", display:"block" }}/></button>)}</div>; })}
     {entry.media.filter(m => m.type === "file").map(m => <FileRow key={m.id} G={G} lang={lang} m={m}/>)}
     {previews.length > 0 && <div style={{ display:"flex", gap:10, overflowX:"auto", marginTop:12, paddingBottom:4 }}>{previews.map(p => <LinkPreviewCard key={p.url} G={G} preview={p} onExpand={() => onOpen("link", previews.indexOf(p))}/>)}</div>}
     </div>
@@ -109,13 +115,13 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
   // Galería global: publicación inicial primero y después los updates, en el orden en que aparecen; se saltan los que no tienen multimedia.
   const gallery = { items:[], groups:[], at:{} };
   entries.forEach(({ id, e }) => {
-    const imgs = e.media.filter(m => m.type === "image"), vids = e.media.filter(m => m.type === "video"), links = previewMap[id] || [];
-    if (!(imgs.length || vids.length || links.length)) return;   // publicaciones sin multimedia: se saltan
-    gallery.at[id] = { start:gallery.items.length, imgs:imgs.length, vids:vids.length };
-    gallery.items.push(...imgs.map(m => ({ type:"image", url:m.url, name:m.file_name })), ...vids.map(m => ({ type:"video", url:m.url })), ...links.map(p => ({ type:"link", preview:p })));
-    gallery.groups.push({ id, start:gallery.at[id].start, count:imgs.length + vids.length + links.length, text:e.content });
+    const visual = e.media.filter(m => m.type === "image" || m.type === "video"), links = previewMap[id] || [];
+    if (!(visual.length || links.length)) return;   // publicaciones sin multimedia: se saltan
+    gallery.at[id] = { start:gallery.items.length, visual:visual.length };
+    gallery.items.push(...visual.map(m => ({ type:m.type, url:m.url, name:m.file_name })), ...links.map(p => ({ type:"link", preview:p })));
+    gallery.groups.push({ id, start:gallery.at[id].start, count:visual.length + links.length, text:e.content });
   });
-  const openViewer = (id, type, n) => { const a = gallery.at[id]; if (a) setViewer(a.start + (type === "image" ? n : type === "video" ? a.imgs + n : a.imgs + a.vids + n)); };
+  const openViewer = (id, type, n) => { const a = gallery.at[id]; if (a) setViewer(a.start + (type === "media" ? n : a.visual + n)); };
   const load = useCallback(async () => { setError(null); const { data, error } = await fetchThread(tradeId); if (error) setError(error); else setThread(data); }, [tradeId]);
   useEffect(() => { load(); }, [load]);
   const publishedKey = ops.filter(o => o.status === "published").map(o => o.id).join();

@@ -6,6 +6,7 @@ import { useDraftState } from "../../lib/persist";
 import { useLinkPreviews, LinkPreviewCard } from "../../lib/linkPreview";
 import { useFinePointer } from "../../lib/useFinePointer";
 import { useComposerBack, useAboveKeyboard } from "./composerBack";
+import ThreadAttachments from "./ThreadAttachments";
 
 const MAX_MB = 50;
 const kindOf = f => f.type.startsWith("image/") ? "image" : f.type.startsWith("video/") ? "video" : "file";
@@ -89,17 +90,7 @@ export default function ThreadComposer({ G, lang, draftId, placeholder, submitLa
     {dr.restored && <p role="status" style={{ fontSize:11, color:G.yellow, marginBottom:8 }}>{L("Borrador sin guardar recuperado.", "Unsaved draft restored.")}</p>}
     <textarea ref={textRef} aria-label={L("Texto", "Text")} rows={4} value={f.text} onChange={e => setF({ text:e.target.value })} placeholder={placeholder}
       style={{ width:"100%", resize:"vertical", background:G.bg, border:`1px solid ${G.border}`, borderRadius:10, padding:"10px 12px", color:G.textPrimary, fontSize:14, lineHeight:1.6, outline:"none", fontFamily:G.fontUI, fieldSizing:"content", minHeight:96 }}/>
-    {files.length > 0 && <div style={{ display:"flex", flexWrap:"wrap", gap:8, marginTop:10 }}>{files.map(x => x.kind === "file"
-      ? <div key={x.id} style={{ display:"flex", alignItems:"center", gap:8, border:`1px solid ${G.border}`, borderRadius:10, padding:"6px 6px 6px 8px", maxWidth:"100%" }}>
-          <span style={{ fontSize:10, fontWeight:700, color:G.textSec, border:`1px solid ${G.border}`, borderRadius:6, padding:"4px 5px" }}>{extOf(x.file.name)}</span>
-          <span style={{ fontSize:12, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", maxWidth:160 }}>{x.file.name}</span>
-          <span style={{ fontSize:11, color:G.textMuted }}>{sizeOf(x.file.size)}</span>
-          <button type="button" aria-label={L("Quitar adjunto", "Remove attachment")} onClick={() => remove(x.id)} style={{ ...bare, padding:"2px 6px" }}>✕</button></div>
-      : <div key={x.id} style={{ position:"relative", width:84, height:84, borderRadius:10, overflow:"hidden", background:G.surfaceHov }}>
-          {x.kind === "image" ? <img src={x.url} alt={x.file.name} style={{ width:"100%", height:"100%", objectFit:"cover" }}/> : <video src={x.url} muted playsInline preload="metadata" style={{ width:"100%", height:"100%", objectFit:"cover" }}/>}
-          {x.kind === "video" && <span aria-hidden="true" style={{ position:"absolute", left:6, bottom:4, fontSize:10, color:"#fff" }}>▶</span>}
-          <button type="button" aria-label={L("Quitar adjunto", "Remove attachment")} onClick={() => remove(x.id)} style={{ position:"absolute", top:3, right:3, width:22, height:22, borderRadius:"50%", border:"none", background:"rgba(0,0,0,0.65)", color:"#fff", cursor:"pointer", fontSize:11 }}>✕</button>
-        </div>)}</div>}
+    <ThreadAttachments G={G} lang={lang} files={files} setFiles={setFiles} onRemove={remove} bare={bare}/>
     {previews.length > 0 && <div style={{ display:"flex", gap:10, overflowX:"auto", marginTop:10, paddingBottom:4 }}>{previews.map(p => <LinkPreviewCard key={p.url} G={G} preview={p} onExpand={onExpand}/>)}</div>}
     {error && <p role="alert" style={{ fontSize:11, color:G.red, marginTop:8 }}>{error}</p>}
     <div ref={actionsRef} style={{ display:"flex", alignItems:"center", gap:compact ? 6 : 14, marginTop:10, flexWrap:"nowrap", minWidth:0 }}>
