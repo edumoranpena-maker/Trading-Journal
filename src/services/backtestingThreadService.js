@@ -3,20 +3,8 @@
 import { supabase } from "../lib/supabaseClient";
 
 const BUCKET = "backtesting-media", MAX_MB = 50;
-const fail = e => ({ data:null, error:/edited_at/i.test(e?.message || "") ? "Falta ejecutar supabase/migrations/007_backtesting_thread_edited.sql" : /relation .* does not exist|Could not find the table|Bucket not found/i.test(e?.message || "") ? "Falta ejecutar supabase/migrations/006_backtesting_thread.sql" : (e?.message || String(e)) });
+const fail = e => ({ data:null, error:/backtesting_thread_media_type_check|mime_type|size_bytes/i.test(e?.message || "") ? "Falta ejecutar supabase/migrations/008_backtesting_thread_files.sql" : /edited_at/i.test(e?.message || "") ? "Falta ejecutar supabase/migrations/007_backtesting_thread_edited.sql" : /relation .* does not exist|Could not find the table|Bucket not found/i.test(e?.message || "") ? "Falta ejecutar supabase/migrations/006_backtesting_thread.sql" : (e?.message || String(e)) });
 const removeFiles = paths => paths.length ? supabase.storage.from(BUCKET).remove(paths).catch(() => {}) : Promise.resolve();
-
-async function upload(files, folder) {
-  const done = [];
-  for (const { file, kind } of files) {
-    if (file.size > MAX_MB * 1024 * 1024) { await removeFiles(done.map(m => m.storage_path)); throw new Error(`«${file.name}» supera ${MAX_MB} MB.`); }
-    const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${(file.name.split(".").pop() || "bin").toLowerCase()}`;
-    const { data, error } = await supabase.storage.from(BUCKET).upload(path, file, { upsert:false, cacheControl:"3600", contentType:file.type });
-    if (error) { await removeFiles(done.map(m => m.storage_path)); throw error; }
-    done.push({ type:kind, url:supabase.storage.from(BUCKET).getPublicUrl(data.path).data.publicUrl, storage_path:data.path, file_name:file.name });
-  }
-  return done;
-}
 
 export async function fetchThread(tradeId) {
   try {
@@ -35,21 +23,30 @@ export async function fetchThread(tradeId) {
   } catch (e) { return fail(e); }
 }
 
-async function publish(table, ownerKey, row, files, folder) {
-  let media = [];
+// Publica una operación del outbox (publicación inicial o update) de forma idempotente: los ids, la fecha y las rutas de
+// los archivos los fija el cliente, así que reintentar tras un fallo parcial nunca crea duplicados.
+export async function publishOp(op) {
+  const uploaded = [];
   try {
-    media = await upload(files, folder);
-    const { data, error } = await supabase.from(table).insert(row).select().single();
-    if (error) throw error;
-    if (media.length) {
-      const { error:e2 } = await supabase.from("backtesting_thread_media").insert(media.map(m => ({ ...m, [ownerKey]:data.id })));
-      if (e2) { await supabase.from(table).delete().eq("id", data.id); throw e2; }
+    const folder = `${op.tradeId}/${op.kind === "initial" ? "thread" : "updates"}`;
+    for (const f of op.files) {
+      const ext = (f.file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "bin";
+      const path = `${folder}/${op.id}-${f.id}.${ext}`;
+      const { data, error } = await supabase.storage.from(BUCKET).upload(path, f.file, { upsert:true, cacheControl:"3600", contentType:f.file.type || "application/octet-stream" });
+      if (error) throw error;
+      uploaded.push({ id:f.id, type:f.kind, url:supabase.storage.from(BUCKET).getPublicUrl(data.path).data.publicUrl, storage_path:data.path, file_name:f.file.name, mime_type:f.file.type || null, size_bytes:f.file.size });
     }
-    return { data, error:null };
-  } catch (e) { await removeFiles(media.map(m => m.storage_path)); return fail(e); }
+    const initial = op.kind === "initial";
+    const row = initial ? { id:op.id, trade_id:op.tradeId, content:op.content, created_at:op.createdAt } : { id:op.id, thread_id:op.threadId, content:op.content, created_at:op.createdAt };
+    const { error } = await supabase.from(initial ? "backtesting_threads" : "backtesting_thread_updates").upsert(row, { onConflict:"id" });
+    if (error) throw error;
+    if (uploaded.length) {
+      const { error:e2 } = await supabase.from("backtesting_thread_media").upsert(uploaded.map(m => ({ ...m, [initial ? "thread_id" : "update_id"]:op.id })), { onConflict:"id" });
+      if (e2) throw e2;
+    }
+    return { error:null };
+  } catch (e) { return { error:fail(e).error }; }   // lo subido se conserva: el reintento lo reutiliza
 }
-export const createThread = (tradeId, { content, files }) => publish("backtesting_threads", "thread_id", { trade_id:tradeId, content }, files, `${tradeId}/thread`);
-export const addUpdate = (tradeId, threadId, { content, files }) => publish("backtesting_thread_updates", "update_id", { thread_id:threadId, content }, files, `${tradeId}/updates`);
 
 // Editar el texto de la publicación inicial ("thread") o de un update; queda marcado como editado.
 export async function updatePost(kind, id, content) {
