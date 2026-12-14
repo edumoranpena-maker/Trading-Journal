@@ -156,7 +156,7 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
                 <Post {...common} variant="update" entry={u} op={opById[u.id]} previews={previewMap[u.id] || []} onOpen={(t, n) => openViewer(u.id, t, n)} onEdit={editPost("update", u.id)} onDelete={removePost("update", u)}/>
               </li>; })}</ol></>}
           {adding
-            ? <ThreadComposer {...common} onExpand={setExpanded} draftId={`thread:${tradeId}:update`} placeholder={L("Escribe un update…", "Write an update…")} submitLabel={L("Publicar update", "Publish update")} onPublish={publishUpdate} onCancel={() => setAdding(false)}/>
+            ? <ThreadComposer {...common} onExpand={setExpanded} draftId={`thread:${tradeId}:update`} placeholder={L("Escribe un update…", "Write an update…")} submitLabel={L("Publicar", "Publish")} onPublish={publishUpdate} onCancel={() => setAdding(false)}/>
             : <div style={{ paddingTop:10 }}><button type="button" style={bare} onClick={() => setAdding(true)}>+ {L("Añadir update", "Add update")}</button></div>}
         </>}
     {viewer !== null && gallery.items[viewer] && <ThreadViewer G={G} lang={lang} items={gallery.items} groups={gallery.groups} start={viewer} onClose={() => setViewer(null)}/>}
