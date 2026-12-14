@@ -5,7 +5,7 @@ import { useState, useRef, useEffect } from "react";
 import { useDraftState } from "../../lib/persist";
 import { useLinkPreviews, LinkPreviewCard } from "../../lib/linkPreview";
 import { useFinePointer } from "../../lib/useFinePointer";
-import { useComposerBack } from "./composerBack";
+import { useComposerBack, useAboveKeyboard } from "./composerBack";
 
 const MAX_MB = 50;
 const kindOf = f => f.type.startsWith("image/") ? "image" : f.type.startsWith("video/") ? "video" : "file";
@@ -13,7 +13,7 @@ export const extOf = name => ((name || "").includes(".") ? name.split(".").pop()
 export const sizeOf = b => b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
 const svg = c => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{c}</svg>;
 
-export default function ThreadComposer({ G, lang, draftId, placeholder, submitLabel, onPublish, onCancel, onExpand, inputRef }) {
+export default function ThreadComposer({ G, lang, draftId, placeholder, submitLabel, onPublish, onCancel, onExpand, inputRef, aboveKeyboard }) {
   const L = (es, en) => lang === "en" ? en : es;
   const [f, setF, dr] = useDraftState(draftId, null, () => ({ text:"" }));
   const [files, setFiles] = useState([]);          // { id, file, kind, url }
@@ -78,6 +78,7 @@ export default function ThreadComposer({ G, lang, draftId, placeholder, submitLa
     dr.discard(); setFiles([]); setError(null);
   };
   const confirmEl = useComposerBack({ isOpen:!!onCancel || dirty, dirty, onDiscard:discardAll, inputRef:textRef, rootRef, G, lang });
+  const actionsRef = useRef(null), room = useAboveKeyboard(aboveKeyboard, textRef, actionsRef);
 
   const bare = { background:"none", border:"none", cursor:"pointer", fontFamily:G.fontUI, fontSize:12, padding:"6px 2px", color:G.textSec, display:"inline-flex", alignItems:"center", gap:6 };
   const empty = !f.text.trim() && !files.length;
@@ -101,13 +102,14 @@ export default function ThreadComposer({ G, lang, draftId, placeholder, submitLa
         </div>)}</div>}
     {previews.length > 0 && <div style={{ display:"flex", gap:10, overflowX:"auto", marginTop:10, paddingBottom:4 }}>{previews.map(p => <LinkPreviewCard key={p.url} G={G} preview={p} onExpand={onExpand}/>)}</div>}
     {error && <p role="alert" style={{ fontSize:11, color:G.red, marginTop:8 }}>{error}</p>}
-    <div style={{ display:"flex", alignItems:"center", gap:compact ? 6 : 14, marginTop:10, flexWrap:"nowrap", minWidth:0 }}>
+    <div ref={actionsRef} style={{ display:"flex", alignItems:"center", gap:compact ? 6 : 14, marginTop:10, flexWrap:"nowrap", minWidth:0 }}>
       <button type="button" style={{ ...bare, flexShrink:0, padding:compact ? "6px 5px" : "6px 2px" }} onClick={() => pick("image/*,video/*")} aria-label={L("Imagen o vídeo", "Image or video")}>{svg(<><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5L5 20"/></>)}{!compact && L("Imagen/vídeo", "Image/video")}</button>
       <button type="button" style={{ ...bare, flexShrink:0, padding:compact ? "6px 5px" : "6px 2px" }} onClick={() => pick("")} aria-label={L("Archivo", "File")}>{svg(<path d="m21 11.5-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/>)}{!compact && L("Archivo", "File")}</button>
       <span style={{ flex:1, minWidth:0 }}/>
       {publishBtn}
       {onCancel && <button type="button" style={{ ...bare, flexShrink:0 }} onClick={cancel}>{L("Cancelar", "Cancel")}</button>}
     </div>
+    {room > 0 && <div aria-hidden="true" style={{ height:room }}/>}
     {confirmEl}
   </div>;
 }

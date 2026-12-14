@@ -72,6 +72,7 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
           </div>{menu}</div>
       : <div style={{ display:"flex", alignItems:"center", gap:8, minHeight:24, marginBottom:8 }}>
           <div style={{ flex:1, minWidth:0, fontSize:12, color:G.textMuted, letterSpacing:"0.02em" }}><time dateTime={entry.created_at}>{when}</time> {L("por", "by")} {author.name}{edited && ` · ${edited}`}{statusEl && <> · {statusEl}</>}</div>{menu}</div>}
+    <div style={{ opacity:status === "publishing" ? 0.55 : 1, transition:"opacity 0.2s" }}>
     {editing
       ? <div ref={editBox} data-composer><textarea ref={editRef} aria-label={L("Editar texto", "Edit text")} value={text} onChange={e => setText(e.target.value)} rows={4} disabled={busy} style={{ width:"100%", background:G.bg, border:`1px solid ${G.border}`, borderRadius:10, padding:"10px 12px", color:G.textPrimary, fontSize:14, lineHeight:1.6, fontFamily:G.fontUI, fieldSizing:"content", resize:"vertical" }}/>
           {err && <p role="alert" style={{ fontSize:11, color:G.red, marginTop:6 }}>{err}</p>}
@@ -85,6 +86,7 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
     {videos.map(m => <video key={m.id} src={m.url} controls playsInline preload="metadata" style={{ width:"100%", maxHeight:360, borderRadius:12, marginTop:12, background:"#000" }}/>)}
     {entry.media.filter(m => m.type === "file").map(m => <FileRow key={m.id} G={G} lang={lang} m={m}/>)}
     {previews.length > 0 && <div style={{ display:"flex", gap:10, overflowX:"auto", marginTop:12, paddingBottom:4 }}>{previews.map(p => <LinkPreviewCard key={p.url} G={G} preview={p} onExpand={() => onOpen("link", previews.indexOf(p))}/>)}</div>}
+    </div>
     {confirmEl}
   </article>;
 }
@@ -161,7 +163,7 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
                 <Post {...common} variant="update" entry={u} op={opById[u.id]} previews={previewMap[u.id] || []} onOpen={(t, n) => openViewer(u.id, t, n)} onEdit={editPost("update", u.id)} onDelete={removePost("update", u)}/>
               </li>; })}</ol></>}
           {adding
-            ? <ThreadComposer {...common} inputRef={composerRef} onExpand={setExpanded} draftId={`thread:${tradeId}:update`} placeholder={L("Escribe un update…", "Write an update…")} submitLabel={L("Publicar", "Publish")} onPublish={publishUpdate} onCancel={() => setAdding(false)}/>
+            ? <ThreadComposer {...common} aboveKeyboard inputRef={composerRef} onExpand={setExpanded} draftId={`thread:${tradeId}:update`} placeholder={L("Escribe un update…", "Write an update…")} submitLabel={L("Publicar", "Publish")} onPublish={publishUpdate} onCancel={() => setAdding(false)}/>
             : <div style={{ paddingTop:10 }}><button type="button" style={bare} onClick={() => openAndFocus(() => setAdding(true), composerRef)}>+ {L("Añadir update", "Add update")}</button></div>}
         </>}
     {viewer !== null && gallery.items[viewer] && <ThreadViewer G={G} lang={lang} items={gallery.items} groups={gallery.groups} start={viewer} onClose={() => setViewer(null)}/>}

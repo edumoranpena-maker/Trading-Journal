@@ -26,6 +26,34 @@ export function openAndFocus(open, ref) {
   focusField(ref.current);
 }
 
+// Para un composer al final de la página (nuevo update): no queda recorrido para subirlo sobre el teclado.
+// Mientras el teclado está abierto reserva ese espacio y deja el campo y sus botones a la vista.
+export function useAboveKeyboard(active, inputRef, actionsRef) {
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!active || !vv || window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    const full = Math.max(window.innerHeight, vv.height);    // altura sin teclado
+    let timer;
+    const measure = () => {                                  // espera a que el teclado termine de salir
+      clearTimeout(timer);
+      timer = setTimeout(() => { const keyboard = full - vv.height; setRoom(keyboard > 120 ? Math.round(keyboard) : 0); }, 120);
+    };
+    vv.addEventListener("resize", measure);
+    return () => { clearTimeout(timer); vv.removeEventListener("resize", measure); };
+  }, [active]);
+  useEffect(() => {
+    const vv = window.visualViewport, input = inputRef.current;
+    if (!room || document.activeElement !== input) return;
+    const tabs = document.querySelector('nav[aria-label="Pestañas del documento"], nav[aria-label="Document tabs"]');
+    const top = (tabs ? tabs.getBoundingClientRect().bottom : appBarsHeight()) + 8;   // bajo las cabeceras fijas
+    const inputTop = input.getBoundingClientRect().top;
+    const delta = Math.min(actionsRef.current.getBoundingClientRect().bottom + 10 - (vv.offsetTop + vv.height), inputTop - top);
+    if (delta > 0 || inputTop < top) window.scrollBy(0, delta);
+  }, [room]);
+  return room;
+}
+
 // Registra el composer abierto como capa. Devuelve el diálogo de confirmación (o null).
 //   dirty: hay contenido sin guardar · busy: se está enviando · onDiscard: cierra y descarta
 export function useComposerBack({ isOpen, dirty, busy, onDiscard, inputRef, rootRef, G, lang }) {
