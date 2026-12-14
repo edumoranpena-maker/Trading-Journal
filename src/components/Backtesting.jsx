@@ -29,7 +29,7 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
   const [version, setVersion] = useState(0);   // recarga el Journal tras editar
   const journalPath = sessionPath(openId, "journal");
   const openTrade = t => navigate(tradePath(openId, t.id), { state:{ from:journalPath } });
-  const closeTrade = () => location.state?.from === journalPath ? navigate(-1) : navigate(journalPath, { replace:true });
+  const closeTrade = () => location.state?.from === journalPath ? navigate(-1 - (location.state.pxDepth || 0)) : navigate(journalPath, { replace:true });
   const setDocTab = id => navigate(location.pathname + (id === "data" ? "" : `?tab=${id}`), { replace:true, state:location.state });
   const openSession = id => navigate(sessionPath(id), { state:{ from:PATHS.backtesting } });
   // Si se llegó desde la lista, es un "atrás"; con enlace directo, va a la lista.
