@@ -29,12 +29,12 @@ export async function publishOp(op) {
   const uploaded = [];
   try {
     const folder = `${op.tradeId}/${op.kind === "initial" ? "thread" : "updates"}`;
-    for (const f of op.files) {
+    for (const [i, f] of op.files.entries()) {
       const ext = (f.file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "bin";
       const path = `${folder}/${op.id}-${f.id}.${ext}`;
       const { data, error } = await supabase.storage.from(BUCKET).upload(path, f.file, { upsert:true, cacheControl:"3600", contentType:f.file.type || "application/octet-stream" });
       if (error) throw error;
-      uploaded.push({ id:f.id, type:f.kind, url:supabase.storage.from(BUCKET).getPublicUrl(data.path).data.publicUrl, storage_path:data.path, file_name:f.file.name, mime_type:f.file.type || null, size_bytes:f.file.size });
+      uploaded.push({ id:f.id, type:f.kind, url:supabase.storage.from(BUCKET).getPublicUrl(data.path).data.publicUrl, storage_path:data.path, file_name:f.file.name, mime_type:f.file.type || null, size_bytes:f.file.size, created_at:new Date(Date.parse(op.createdAt) + i).toISOString() });   // conserva el orden del composer
     }
     const initial = op.kind === "initial";
     const row = initial ? { id:op.id, trade_id:op.tradeId, content:op.content, created_at:op.createdAt } : { id:op.id, thread_id:op.threadId, content:op.content, created_at:op.createdAt };
