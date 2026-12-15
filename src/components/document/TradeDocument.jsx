@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { appBarsHeight } from "../SessionShell";
 import { useOverlay } from "../../lib/overlays";
+import MenuIcon from "../MenuIcon";
 
 export const DOC_TABS = [["data","Detalles"],["thread","Thread"],["checklist","Checklist"],["comments","Observaciones"]];
 
@@ -23,7 +24,7 @@ export default function TradeDocument({ G, lang, title, tab, onTab, onClose, men
           <div onClick={() => setMenuOpen(false)} style={{ position:"fixed", inset:0, zIndex:40 }}/>
           <div role="menu" style={{ position:"absolute", right:0, top:"100%", zIndex:41, minWidth:160, background:G.surface, border:`1px solid ${G.border}`, borderRadius:12, padding:6 }}>
             {menu.map(m => <button key={m.label} role="menuitem" type="button" onClick={() => { setMenuOpen(false); m.onClick(); }}
-              style={{ ...bare, display:"block", width:"100%", textAlign:"left", padding:"9px 12px", fontSize:13, color:m.danger ? G.red : G.textPrimary }}>{m.label}</button>)}
+              style={{ ...bare, display:"flex", alignItems:"center", gap:10, width:"100%", textAlign:"left", padding:"9px 12px", fontSize:13, color:m.danger ? G.red : G.textPrimary }}>{m.icon && <MenuIcon name={m.icon}/>}{m.label}</button>)}
           </div>
         </>}
       </div>

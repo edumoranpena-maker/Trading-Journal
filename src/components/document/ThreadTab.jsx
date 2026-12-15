@@ -9,20 +9,22 @@ import ThreadComposer, { extOf, sizeOf } from "./ThreadComposer";
 import { openAndFocus, useComposerBack } from "./composerBack";
 import { useAttachments, AttachButtons, DropHint } from "./useAttachments";
 import ThreadAttachments from "./ThreadAttachments";
+import MenuIcon from "../MenuIcon";
 import { previewKind } from "./FilePreview";
 
-// Menú ⋮ de cada publicación (Editar / Eliminar).
-function PostMenu({ G, lang, onEdit, onDelete }) {
+// Menú ⋮ de cada publicación (Editar / Compartir / Eliminar).
+function PostMenu({ G, lang, onEdit, onShare, onDelete }) {
   const [open, setOpen] = useState(false);
   useOverlay(open, () => setOpen(false));
-  const item = { display:"block", width:"100%", textAlign:"left", background:"none", border:"none", cursor:"pointer", fontFamily:G.fontUI, fontSize:13, padding:"9px 12px" };
+  const item = { display:"flex", alignItems:"center", gap:10, width:"100%", textAlign:"left", background:"none", border:"none", cursor:"pointer", fontFamily:G.fontUI, fontSize:13, padding:"9px 12px" };
   return <div style={{ position:"relative", flexShrink:0 }}>
     <button type="button" aria-label={lang === "en" ? "Post options" : "Opciones de la publicación"} aria-haspopup="menu" onClick={() => setOpen(o => !o)} style={{ background:"none", border:"none", cursor:"pointer", color:G.textMuted, padding:"4px 6px", fontSize:18, lineHeight:1 }}>⋮</button>
     {open && <>
       <div onClick={() => setOpen(false)} style={{ position:"fixed", inset:0, zIndex:40 }}/>
       <div role="menu" style={{ position:"absolute", right:0, top:"100%", zIndex:41, minWidth:140, background:G.surface, border:`1px solid ${G.border}`, borderRadius:12, padding:6 }}>
-        <button role="menuitem" type="button" style={{ ...item, color:G.textPrimary }} onClick={() => { setOpen(false); onEdit(); }}>{lang === "en" ? "Edit" : "Editar"}</button>
-        <button role="menuitem" type="button" style={{ ...item, color:G.red }} onClick={() => { setOpen(false); onDelete(); }}>{lang === "en" ? "Delete" : "Eliminar"}</button>
+        <button role="menuitem" type="button" style={{ ...item, color:G.textPrimary }} onClick={() => { setOpen(false); onEdit(); }}><MenuIcon name="edit"/>{lang === "en" ? "Edit" : "Editar"}</button>
+        <button role="menuitem" type="button" style={{ ...item, color:G.textPrimary }} onClick={() => { setOpen(false); onShare(); }}><MenuIcon name="share"/>{lang === "en" ? "Share" : "Compartir"}</button>
+        <button role="menuitem" type="button" style={{ ...item, color:G.red }} onClick={() => { setOpen(false); onDelete(); }}><MenuIcon name="trash"/>{lang === "en" ? "Delete" : "Eliminar"}</button>
       </div></>}
   </div>;
 }
@@ -76,13 +78,23 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
   const confirmEl = useComposerBack({ isOpen:editing, dirty:text !== entry.content || filesChanged, busy, onDiscard:closeEdit, inputRef:editRef, rootRef:editBox, G, lang });
   const [flash, setFlash] = useState(false);
   const status = op?.status;
+  // Comparte el enlace directo a esta publicación (abre el Thread y se desplaza hasta ella).
+  const [copied, setCopied] = useState(false);
+  async function share() {
+    const url = `${window.location.origin}${window.location.pathname}?tab=thread#post-${entry.id}`;
+    const excerpt = entry.content.length > 140 ? `${entry.content.slice(0, 140)}…` : entry.content;
+    try {
+      if (navigator.share) await navigator.share({ title:"DoersX", text:excerpt, url });
+      else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2500); }
+    } catch { /* el usuario canceló */ }
+  }
   const statusEl = (status || flash) && <span role="status" style={{ display:"inline-flex", alignItems:"center", gap:8, flexWrap:"wrap", fontSize:11, color:status === "error" ? G.red : status === "publishing" ? G.textSec : G.accent }}>
     {status === "publishing" && <span aria-hidden="true" style={{ width:10, height:10, borderRadius:"50%", border:`2px solid ${G.border}`, borderTopColor:G.textSec, animation:"spin 0.8s linear infinite" }}/>}
     <span>{status === "publishing" ? L("Publicando…", "Publishing…") : status === "published" ? L("Publicado ✓", "Published ✓") : status === "error" ? op.error : L("Editado ✓", "Edited ✓")}</span>
     {status === "error" && <><button type="button" onClick={() => retry(op.id)} style={{ background:"none", border:"none", color:G.red, textDecoration:"underline", cursor:"pointer", fontSize:11, padding:0 }}>{L("Reintentar", "Retry")}</button>
       <button type="button" onClick={() => { if (window.confirm(L("¿Descartar esta publicación y sus archivos?", "Discard this post and its files?"))) discard(op.id); }} style={{ background:"none", border:"none", color:G.textMuted, cursor:"pointer", fontSize:11, padding:0 }}>{L("Descartar", "Discard")}</button></>}
   </span>;
-  const menu = status === "publishing" || status === "error" ? null : <PostMenu G={G} lang={lang} onEdit={() => openAndFocus(startEdit, editRef)} onDelete={onDelete}/>;
+  const menu = status === "publishing" || status === "error" ? null : <PostMenu G={G} lang={lang} onEdit={() => openAndFocus(startEdit, editRef)} onShare={share} onDelete={onDelete}/>;
 
   const bare = { background:"none", border:"none", cursor:"pointer", fontFamily:G.fontUI, fontSize:12, padding:"6px 2px", color:G.textSec, display:"inline-flex", alignItems:"center", gap:6 };
   async function save() {
@@ -91,7 +103,7 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
     setErr(null); setBusy(true); const { error } = await onEdit(text.trim(), changes); setBusy(false);
     if (error) setErr(error); else { closeEdit(); setFlash(true); setTimeout(() => setFlash(false), 3000); }
   }
-  return <article style={{ padding:variant === "initial" ? "18px 0 8px" : 0 }}>
+  return <article id={`post-${entry.id}`} style={{ padding:variant === "initial" ? "18px 0 8px" : 0 }}>
     {(status || flash) && variant === "initial" && <div style={{ marginBottom:8 }}>{statusEl}</div>}
     {variant === "initial"
       ? <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:12 }}>
@@ -122,6 +134,7 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
     {!(editing && canFiles) && entry.media.filter(m => m.type === "file").map(m => <FileRow key={m.id} G={G} lang={lang} m={m} onPreview={canPreview(m) ? () => onOpen("file", entry.media.filter(canPreview).indexOf(m)) : undefined}/>)}
     {previews.length > 0 && <div style={{ display:"flex", gap:10, overflowX:"auto", marginTop:12, paddingBottom:4 }}>{previews.map(p => <LinkPreviewCard key={p.url} G={G} preview={p} onExpand={() => onOpen("link", previews.indexOf(p))}/>)}</div>}
     </div>
+    {copied && <p role="status" style={{ fontSize:11, color:G.textSec, marginTop:6 }}>{L("Enlace copiado.", "Link copied.")}</p>}
     {confirmEl}
   </article>;
 }
@@ -154,6 +167,14 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
   const load = useCallback(async () => { setError(null); const { data, error } = await fetchThread(tradeId); if (error) setError(error); else setThread(data); }, [tradeId]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { cleanPendingFiles(); }, []);
+  const jumped = useRef(false);   // enlace compartido: ir a la publicación una sola vez
+  useEffect(() => {
+    if (!thread || jumped.current || !window.location.hash.startsWith("#post-")) return;
+    jumped.current = true;
+    const el = document.getElementById(window.location.hash.slice(1));
+    const tabs = document.querySelector('nav[aria-label="Pestañas del documento"], nav[aria-label="Document tabs"]');
+    if (el) window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - (tabs?.getBoundingClientRect().bottom || 0) - 8);
+  }, [thread]);
   const publishedKey = ops.filter(o => o.status === "published").map(o => o.id).join();
   useEffect(() => { if (publishedKey) load(); }, [publishedKey, load]);   // al terminar un envío se trae la versión guardada
 
