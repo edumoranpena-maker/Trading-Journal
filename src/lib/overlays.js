@@ -33,6 +33,8 @@ function release() {                    // cierre desde la interfaz: retira su e
   }, 0);
 }
 
+export const hasLayers = () => stack.length > 0;   // hay un modal, menú, visor o composer abierto
+
 export function useOverlayHost() {
   const navigate = useNavigate(), location = useLocation();
   host.navigate = navigate; host.location = location;
