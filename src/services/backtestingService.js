@@ -2,7 +2,7 @@
 import { supabase } from "../lib/supabaseClient";
 
 const table = () => supabase.from("backtesting_sessions");
-const FIELDS = ["name","trading_system","system_version","asset","start_date","end_date","to_present","status"];
+const FIELDS = ["name","trading_system","system_version","asset","start_date","end_date","to_present","status","initial_capital"];
 const pick = o => Object.fromEntries(FIELDS.filter(k => k in o).map(k => [k, typeof o[k] === "string" ? o[k].trim() : o[k]]));
 
 const WITH_COUNT = "*, backtesting_trades(count)";
@@ -12,6 +12,7 @@ async function run(query) {
   try {
     const { data, error } = await query;
     if (!error) return { data: Array.isArray(data) ? data.map(count) : count(data), error: null };
+    if (/initial_capital/.test(error.message || "")) return { data:null, error:"Falta ejecutar supabase/migrations/011_backtesting_sessions_initial_capital.sql" };
     const missing = error.code === "42P01" || error.code === "PGRST205" || error.code === "PGRST200";
     return { data: null, error: missing ? "Falta una tabla: ejecuta los archivos de supabase/migrations en orden." : error.message };
   } catch (e) { return { data: null, error: e.message }; }
