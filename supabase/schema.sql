@@ -1,5 +1,5 @@
 -- ============================================================
--- TRADEPULSE JOURNAL PRO — Schema Supabase
+-- DOERSX — Schema Supabase
 -- Ejecutar en: Supabase Dashboard → SQL Editor → New Query
 -- ============================================================
 
