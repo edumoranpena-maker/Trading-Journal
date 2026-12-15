@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { appBarsHeight } from "../SessionShell";
 import { useOverlay } from "../../lib/overlays";
 
-export const DOC_TABS = [["data","Detalles"],["thread","Thread"],["checklist","Checklist"],["comments","Comentarios"]];
+export const DOC_TABS = [["data","Detalles"],["thread","Thread"],["checklist","Checklist"],["comments","Observaciones"]];
 
 export default function TradeDocument({ G, lang, title, tab, onTab, onClose, menu = [], notice, children }) {
   const L = (es, en) => lang === "en" ? en : es;
@@ -29,7 +29,7 @@ export default function TradeDocument({ G, lang, title, tab, onTab, onClose, men
       </div>
       <nav aria-label={L("Pestañas del documento","Document tabs")} style={{ display:"flex", borderBottom:`1px solid ${G.border}` }}>
         {DOC_TABS.map(([id, label]) => <button key={id} type="button" onClick={() => onTab(id)} aria-current={current === id ? "page" : undefined}
-          style={{ ...bare, flex:1, padding:"10px 2px", fontSize:13, fontWeight:current === id ? 600 : 400, color:current === id ? G.textPrimary : G.textMuted,
+          style={{ ...bare, flex:"1 1 auto", whiteSpace:"nowrap", padding:"10px 2px", fontSize:13, fontWeight:current === id ? 600 : 400, color:current === id ? G.textPrimary : G.textMuted,
             borderBottom:`2px solid ${current === id ? G.textPrimary : "transparent"}`, marginBottom:-1 }}>{label}</button>)}
       </nav>
     </div>
