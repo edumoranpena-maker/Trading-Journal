@@ -3,7 +3,7 @@ export const PATHS = {
   dashboard:"/overview", trades:"/trades", analisis:"/stats",
   analytics:"/analytics", reportes:"/reports", backtesting:"/backtesting",
 };
-export const SECTION_SLUGS = ["rules","journal","performance","evaluation"];
+export const SECTION_SLUGS = ["rules","journal","performance","evaluation","simulation"];
 export const sessionPath = (id, section = "rules") => `${PATHS.backtesting}/sessions/${encodeURIComponent(id)}/${section}`;
 
 export const tradePath = (sessionId, tradeId) => `${PATHS.backtesting}/sessions/${encodeURIComponent(sessionId)}/trades/${encodeURIComponent(tradeId)}`;
