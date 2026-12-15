@@ -22,7 +22,7 @@ const TRANSLATIONS = {
   "Overview":     { en:"Overview",     es:"Overview"     },
   "Stats":        { en:"Stats",        es:"Stats"        },
   "Analytics":    { en:"Analytics",    es:"Analytics"    },
-  // PulseX chrome
+  // DoersX chrome
   "Account":      { en:"Account",      es:"Account"      },
   "Perfil":       { en:"Profile",      es:"Perfil"       },
   "Cuenta":       { en:"Account",      es:"Cuenta"       },
@@ -315,6 +315,13 @@ function Avatar({ src, size=34, initials="TR", ring=false }) {
 }
 
 // Generic dropdown used by the account switcher and the period bar.
+// Escritorio y pantallas apaisadas: la navegación sube a la barra superior.
+function useWideNav() {
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE_NAV).matches);
+  useEffect(() => { const m = window.matchMedia(WIDE_NAV), f = () => setWide(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  return wide;
+}
+
 function Dropdown({ value, options, onChange, label, icon, align="left", minWidth=0, disabled=false, tone="default" }) {
   const [open, setOpen] = useState(false);
   useOverlay(open, () => setOpen(false));
@@ -446,7 +453,7 @@ function ProfileDrawer({ onClose, avatar, setAvatar }) {
             <input ref={fileRef} type="file" accept="image/*" onChange={onPickFile} style={{ display:"none" }}/>
             <div style={{ minWidth:0 }}>
               <div style={{ fontSize:17, fontWeight:500, letterSpacing:"-0.02em", color:G.textPrimary }}>Trader</div>
-              <div style={{ fontSize:11, color:G.textSec, fontFamily:G.fontMono, marginTop:2 }}>@pulsex.trader</div>
+              <div style={{ fontSize:11, color:G.textSec, fontFamily:G.fontMono, marginTop:2 }}>@doersx.trader</div>
               {avatar && <button onClick={() => setAvatar("")} style={{ background:"none", border:"none", color:G.textMuted, fontSize:10, cursor:"pointer", padding:0, marginTop:6, textDecoration:"underline" }}>{T("Quitar foto")}</button>}
             </div>
           </div>
@@ -507,7 +514,7 @@ function ProfileDrawer({ onClose, avatar, setAvatar }) {
           <button style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"center", gap:8, background:"transparent", border:`1px solid ${G.border}`, color:G.red, borderRadius:10, padding:"11px", cursor:"default", fontSize:12, fontWeight:500, fontFamily:G.fontUI, opacity:0.85 }}>
             <Icon name="logout" size={15}/>{T("Cerrar sesión")}
           </button>
-          <div style={{ textAlign:"center", fontSize:9, color:G.textMuted, fontFamily:G.fontMono, marginTop:10, letterSpacing:"0.08em" }}>PULSEX · v1.0</div>
+          <div style={{ textAlign:"center", fontSize:9, color:G.textMuted, fontFamily:G.fontMono, marginTop:10, letterSpacing:"0.08em" }}>DOERSX · v1.0</div>
         </div>
       </aside>
     </div>
@@ -740,6 +747,7 @@ const USE_SUPABASE = true;
 
 // Importación condicional del hook — sólo carga Supabase si está activado.
 // En modo demo, usamos una implementación local que no toca la red.
+import { WIDE_NAV } from "./components/SessionShell";
 import ValidityStars, { isValidModel } from "./components/document/ValidityStars";
 import { useTrades } from "./hooks/useTrades";
 import { TrackRecordPage, buildTrackRecordData, paginateRows, periodDisplayName, TR_PAGE_W, TR_PAGE_H } from "./components/TrackRecord";
@@ -4187,6 +4195,7 @@ export default function App() {
     if (!addOpen && bridgeContext) setBridgeContext(null);
   }, [addOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const wideNav = useWideNav();
   const TABS = [
     {id:"dashboard", label:T("Overview")},
     {id:"trades",    label:T("Trades")},
@@ -4329,7 +4338,7 @@ export default function App() {
     return (
       <div style={{ minHeight:"100vh", background:G.bg, display:"flex", alignItems:"center", justifyContent:"center", flexDirection:"column", gap:16 }}>
         <style>{STYLE}</style>
-        <div style={{ fontFamily:G.fontDisplay, fontWeight:500, fontSize:18, letterSpacing:"-0.03em" }}>Pulse<span style={{ color:G.amber }}>X</span></div>
+        <div style={{ fontFamily:G.fontDisplay, fontWeight:500, fontSize:18, letterSpacing:"-0.03em" }}>Doers<span style={{ color:G.amber }}>X</span></div>
         <div style={{ display:"flex", alignItems:"center", gap:10, color:G.textSec, fontSize:12, fontFamily:G.fontMono }}>
           <div style={{ width:16, height:16, borderRadius:"50%", border:`2px solid ${G.border}`, borderTopColor:G.accent, animation:"spin 0.8s linear infinite" }}/>
           {USE_SUPABASE ? "Conectando a Supabase..." : "Cargando datos..."}
@@ -4343,7 +4352,7 @@ export default function App() {
       <div style={{ minHeight:"100vh", background:G.bg, display:"flex", alignItems:"center", justifyContent:"center", padding:32 }}>
         <style>{STYLE}</style>
         <div style={{ maxWidth:460, textAlign:"center" }}>
-          <div style={{ fontFamily:G.fontDisplay, fontWeight:500, fontSize:18, marginBottom:24 }}>Pulse<span style={{ color:G.amber }}>X</span></div>
+          <div style={{ fontFamily:G.fontDisplay, fontWeight:500, fontSize:18, marginBottom:24 }}>Doers<span style={{ color:G.amber }}>X</span></div>
           <div style={{ background:"rgba(240,64,96,0.10)", border:"1px solid rgba(240,64,96,0.3)", borderRadius:10, padding:24 }}>
             <div style={{ fontSize:14, fontWeight:500, color:G.red, marginBottom:8 }}>Error de conexión a Supabase</div>
             <div style={{ fontSize:11, color:G.textSec, fontFamily:G.fontMono, marginBottom:16 }}>{error}</div>
@@ -4356,6 +4365,24 @@ export default function App() {
       </div>
     );
   }
+
+  const sectionNav = (
+          <nav className="tabs-scroll" aria-label="Secciones" style={{ background:G.surface, borderRadius:999, padding:4, gap:2, maxWidth:"100%" }}>
+            {TABS.map(t => {
+              const on = tab === t.id;
+              return (
+                <button key={t.id} onClick={() => setTab(t.id)} aria-current={on ? "page" : undefined}
+                  style={{
+                    background:on ? G.surfaceHov : "transparent", border:"none", borderRadius:999,
+                    color:on ? G.textPrimary : G.textMuted, padding:wideNav ? "7px 12px" : "9px 18px", cursor:"pointer", fontSize:13,
+                    fontFamily:G.fontUI, fontWeight:on ? 500 : 400, whiteSpace:"nowrap", transition:"all 0.18s",
+                  }}>
+                  {t.label}
+                </button>
+              );
+            })}
+          </nav>
+  );
 
   return (
     <SettingsCtx.Provider value={{ theme, lang, setTheme, setLang, T }}>
@@ -4379,19 +4406,19 @@ export default function App() {
         </div>
       )}
 
-      {/* ── TOP BAR: PulseX · Account · Profile ── */}
+      {/* ── TOP BAR: DoersX · Account · Profile ── */}
       <header style={{ position:"sticky", top:0, zIndex:50, background:`${G.bg}f2`, backdropFilter:"blur(18px)", WebkitBackdropFilter:"blur(18px)", transition:"background 0.3s,border-color 0.3s" }}>
         <div className="px-page" style={{ maxWidth:1380, margin:"0 auto", height:54, display:"flex", alignItems:"center", gap:10 }}>
-          <div style={{ display:"flex", alignItems:"center", gap:9, flex:"1 1 auto", minWidth:0 }}>
+          <div style={{ display:"flex", alignItems:"center", gap:9, flex:wideNav ? "0 0 auto" : "1 1 auto", minWidth:0 }}>
             <div className="blink hide-sm" title={USE_SUPABASE ? "Supabase" : "Demo"} style={{ width:6, height:6, borderRadius:"50%", background:USE_SUPABASE ? G.accent : G.yellow, flexShrink:0 }}/>
-            <span style={{ fontFamily:G.fontUI, fontWeight:500, fontSize:20, letterSpacing:"-0.04em", color:G.textPrimary, lineHeight:1 }}>Pulse<span style={{ color:G.accent }}>X</span></span>
+            <span style={{ fontFamily:G.fontUI, fontWeight:500, fontSize:20, letterSpacing:"-0.04em", color:G.textPrimary, lineHeight:1 }}>Doers<span style={{ color:G.accent }}>X</span></span>
             {syncing && <span className="hide-sm" style={{ fontSize:9, color:G.textSec, fontFamily:G.fontMono }}>{T("↻ guardando…")}</span>}
           </div>
+          {wideNav && <div style={{ flex:1, minWidth:0, display:"flex", justifyContent:"center" }}>{sectionNav}</div>}
           {(tab === "dashboard" || tab === "analisis") && (
             <div className="tog-wrap tog-period"><PeriodToggle tf={tf} tfPeriod={tfPeriod} trades={trades} onPick={pickPeriod}/></div>
           )}
-          <div className="tog-wrap"><Dropdown label={T("Account")} value={account} options={ACCOUNTS} onChange={changeAccount} align="right" minWidth={150}
-            icon={<span style={{ width:7, height:7, borderRadius:"50%", background:account==="demo"?G.yellow:G.accent, display:"block" }}/>}/></div>
+          <div className="tog-wrap"><Dropdown label={<span style={{ display:"inline-flex", alignItems:"center", gap:5 }}>{T("Account")}<span style={{ width:7, height:7, borderRadius:"50%", background:account==="demo"?G.yellow:G.accent }}/></span>} value={account} options={ACCOUNTS} onChange={changeAccount} align="right" minWidth={150}/></div>
           <button onClick={() => setProfileOpen(true)} aria-label={T("Perfil")} title={T("Perfil")}
             style={{ background:"none", border:"none", padding:0, cursor:"pointer", borderRadius:"50%", flexShrink:0, display:"flex" }}>
             <Avatar src={avatar} size={36} ring={profileOpen}/>
@@ -4402,25 +4429,11 @@ export default function App() {
       {profileOpen && <ProfileDrawer onClose={() => setProfileOpen(false)} avatar={avatar} setAvatar={setAvatar}/>}
 
       {/* ── Sticky sub-bar: navigation + period ── */}
-      <div style={{ position:"sticky", top:54, zIndex:40, background:`${G.bg}f2`, backdropFilter:"blur(18px)", WebkitBackdropFilter:"blur(18px)" }}>
+      {!wideNav && <div data-subbar style={{ position:"sticky", top:54, zIndex:40, background:`${G.bg}f2`, backdropFilter:"blur(18px)", WebkitBackdropFilter:"blur(18px)" }}>
         <div className="px-page subbar-in" style={{ maxWidth:1380, margin:"0 auto" }}>
-          <nav className="tabs-scroll" aria-label="Secciones" style={{ background:G.surface, borderRadius:999, padding:4, gap:2, maxWidth:"100%" }}>
-            {TABS.map(t => {
-              const on = tab === t.id;
-              return (
-                <button key={t.id} onClick={() => setTab(t.id)} aria-current={on ? "page" : undefined}
-                  style={{
-                    background:on ? G.surfaceHov : "transparent", border:"none", borderRadius:999,
-                    color:on ? G.textPrimary : G.textMuted, padding:"9px 18px", cursor:"pointer", fontSize:13,
-                    fontFamily:G.fontUI, fontWeight:on ? 500 : 400, whiteSpace:"nowrap", transition:"all 0.18s",
-                  }}>
-                  {t.label}
-                </button>
-              );
-            })}
-          </nav>
+          {sectionNav}
         </div>
-      </div>
+      </div>}
 
       <main key={epoch} className="page-pad" style={{ maxWidth:1380, margin:"0 auto" }}>
         {!tab && pathname !== "/" && <div style={{ textAlign:"center", padding:"56px 20px" }}>

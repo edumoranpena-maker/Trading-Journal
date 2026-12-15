@@ -1,4 +1,4 @@
-// Fuente única de las URLs de PulseX. Las claves son los ids de pestaña de App.jsx.
+// Fuente única de las URLs de DoersX. Las claves son los ids de pestaña de App.jsx.
 export const PATHS = {
   dashboard:"/overview", trades:"/trades", analisis:"/stats",
   analytics:"/analytics", reportes:"/reports", backtesting:"/backtesting",
