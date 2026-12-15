@@ -29,7 +29,9 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
   const [version, setVersion] = useState(0);   // recarga el Journal tras editar
   const journalPath = sessionPath(openId, "journal");
   const openTrade = t => navigate(tradePath(openId, t.id), { state:{ from:journalPath } });
-  const closeTrade = () => location.state?.from === journalPath ? navigate(-1 - (location.state.pxDepth || 0)) : navigate(journalPath, { replace:true });
+  // Cada trade recorrido es una entrada del historial (Atrás/Adelante funcionan); «hops» permite volver al Journal de una vez.
+  const goTrade = id => navigate(tradePath(openId, id) + location.search, { state:{ ...location.state, hops:(location.state?.hops || 0) + 1, pxDepth:0 } });
+  const closeTrade = () => location.state?.from === journalPath ? navigate(-1 - (location.state.pxDepth || 0) - (location.state.hops || 0)) : navigate(journalPath, { replace:true });
   const setDocTab = id => navigate(location.pathname + (id === "data" ? "" : `?tab=${id}`), { replace:true, state:location.state });
   const openSession = id => navigate(sessionPath(id), { state:{ from:PATHS.backtesting } });
   // Si se llegó desde la lista, es un "atrás"; con enlace directo, va a la lista.
@@ -180,7 +182,7 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
             ? <BacktestingJournal key={open.id} G={G} lang={lang} session={open} TradeForm={TradeForm} onOpen={openTrade} version={version} onChanged={(n, at) => setList(l => l.map(s => s.id === open.id ? { ...s, trades_count:n, updated_at:at } : s))}/>
             : <div style={card}><p style={{ fontSize:12, color:G.textMuted }}>{section}: {L("disponible en una próxima fase.","coming in a later phase.")}</p></div>}
         </SessionShell>
-        {tradeId && <BacktestingTradeDocument key={tradeId} Avatar={Avatar} avatar={avatar} G={G} lang={lang} sessionId={open.id} initialCapital={open.initial_capital} tradeId={tradeId} TradeForm={TradeForm}
+        {tradeId && <BacktestingTradeDocument onGo={goTrade} Avatar={Avatar} avatar={avatar} G={G} lang={lang} sessionId={open.id} initialCapital={open.initial_capital} tradeId={tradeId} TradeForm={TradeForm}
           tab={new URLSearchParams(location.search).get("tab") || "data"} onTab={setDocTab} onClose={closeTrade}
           onDeleted={() => { setVersion(v => v + 1); setList(l => l.map(s => s.id === open.id ? { ...s, trades_count:Math.max(0, (s.trades_count || 1) - 1) } : s)); closeTrade(); }}
           onSaved={row => { setVersion(v => v + 1); setList(l => l.map(s => s.id === open.id ? { ...s, updated_at:row.updated_at } : s)); }}/>}
