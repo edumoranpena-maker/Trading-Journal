@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { fetchRules, saveRules } from "../services/backtestingService";
+import { confirmAction } from "../lib/confirm";
 import { getDraft, saveDraft, dropDraft } from "../lib/persist";
 
 const EMPTY = { strategy_description:"", market_conditions:"", execution:"", risk:{}, market_checklist:[], execution_checklist:[] };
@@ -54,7 +55,7 @@ export default function BacktestingRules({ G, lang, sessionId, onSaved }) {
     saveDraft(draftId(sessionId), confirmed.current.updated_at || "", next); setDraft(next);
   };
   const stopEditing = () => { dropDraft(draftId(sessionId)); setDraft(null); setStale(null); setError(null); };
-  const cancel = () => { if (getDraft(draftId(sessionId)) && !window.confirm(L("¿Descartar los cambios sin guardar?", "Discard unsaved changes?"))) return; stopEditing(); };
+  const cancel = async () => { if (getDraft(draftId(sessionId)) && !(await confirmAction({ message:L("¿Descartar los cambios sin guardar?", "Discard unsaved changes?"), confirmLabel:L("Descartar", "Discard") }))) return; stopEditing(); };
 
   async function save() {
     setBusy(true); setError(null);
@@ -143,7 +144,7 @@ export default function BacktestingRules({ G, lang, sessionId, onSaved }) {
       {!editing && stale && <div role="status" style={{ background:G.yellowDim, color:G.yellow, borderRadius:10, padding:"10px 14px", fontSize:11, marginBottom:10 }}>
         {L("Hay un borrador sin guardar de una versión anterior de estas reglas.", "There is an unsaved draft of an older version of these rules.")}{" "}
         <button type="button" style={{ ...bare, color:G.yellow, textDecoration:"underline", fontSize:11 }} onClick={() => { setDraft(stale.value); setStale(null); }}>{L("Recuperar", "Restore")}</button>{" · "}
-        <button type="button" style={{ ...bare, color:G.yellow, textDecoration:"underline", fontSize:11 }} onClick={() => { if (window.confirm(L("¿Descartar el borrador?", "Discard the draft?"))) stopEditing(); }}>{L("Descartar", "Discard")}</button></div>}
+        <button type="button" style={{ ...bare, color:G.yellow, textDecoration:"underline", fontSize:11 }} onClick={async () => { if (await confirmAction({ message:L("¿Descartar el borrador?", "Discard the draft?"), confirmLabel:L("Descartar", "Discard") })) stopEditing(); }}>{L("Descartar", "Discard")}</button></div>}
       {section("Strategy Description", "strategy_description", null, L("Lógica general de la estrategia…","Overall strategy logic…"))}
       {section("Market Conditions", "market_conditions", "market_checklist", L("Condiciones para validar contexto y setup…","Conditions that validate context and setup…"))}
       {section("Execution", "execution", "execution_checklist", L("Confirmaciones, entrada, SL, TP…","Confirmations, entry, SL, TP…"))}

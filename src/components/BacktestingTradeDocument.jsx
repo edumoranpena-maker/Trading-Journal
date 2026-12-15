@@ -1,5 +1,6 @@
 // Adaptador de Backtesting: carga los trades de la sesión una vez y muestra uno; al desplazarse se pasa al contiguo.
 import { useState, useEffect, useCallback, useRef } from "react";
+import { confirmAction } from "../lib/confirm";
 import { useDocumentPager } from "../lib/useDocumentPager";
 import TradeDocument from "./document/TradeDocument";
 import TradeDetails from "./document/TradeDetails";
@@ -72,7 +73,7 @@ function TradeView({ G, lang, sessionId, tradeId, initialCapital, tab, onTab, on
     catch { /* el usuario canceló */ }
   }
   async function remove() {
-    if (!window.confirm(L("¿Eliminar este trade? No se puede deshacer.", "Delete this trade? This cannot be undone."))) return;
+    if (!(await confirmAction({ title:L("¿Eliminar este trade?", "Delete this trade?"), message:L("Esta acción no se puede deshacer.", "This cannot be undone."), confirmLabel:L("Eliminar", "Delete") }))) return;
     await deleteThreadMedia(tradeId);   // retira de Storage las imágenes y vídeos del Thread
     const { error } = await deleteTrade(tradeId);
     if (error) return setError(error);

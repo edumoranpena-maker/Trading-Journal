@@ -1,10 +1,4 @@
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { flushSync } from "react-dom";
-import { usePersistentState } from "../lib/persist";
-
-const PULL_TOUCH = 90;   // px que hay que arrastrar para expandir
-const PULL_WHEEL = 140;  // equivalente con rueda o trackpad
-const SETTLE_MS = 140;   // scroll detenido antes de colapsar
 
 // Altura de la cabecera (54px) + barra de pestañas de DoersX (definidas en App.jsx).
 export const WIDE_NAV = "(min-width: 1024px) and (orientation: landscape)";
@@ -14,10 +8,10 @@ export default function SessionShell({ G, lang, title, details, sections, sectio
   const L = (es, en) => lang === "en" ? en : es;
   // Posición recordada: sirve si se recarga con un documento abierto.
   const [memory] = useState(() => {
-    try { return suspended && JSON.parse(sessionStorage.getItem(memoryKey)) || { y:0, collapsed:true }; }
-    catch { return { y:0, collapsed:true }; }
+    try { return suspended && JSON.parse(sessionStorage.getItem(memoryKey)) || { y:0 }; }
+    catch { return { y:0 }; }
   });
-  const [collapsed, setCollapsed] = usePersistentState("backtesting", `collapsed:${memoryKey}`, memory.collapsed);
+  const [collapsed, setCollapsed] = useState(true);   // la tarjeta solo se muestra al pulsar «Detalles»
   const y = useRef(memory.y);
   const wasSuspended = useRef(suspended);
   const [top, setTop] = useState(appBarsHeight);
@@ -58,53 +52,11 @@ export default function SessionShell({ G, lang, title, details, sections, sectio
     if (wasSuspended.current) { window.scrollTo(0, y.current); wasSuspended.current = false; }
     const note = () => {
       y.current = window.scrollY;
-      try { sessionStorage.setItem(memoryKey, JSON.stringify({ y:y.current, collapsed })); } catch { /* sin almacenamiento */ }
+      try { sessionStorage.setItem(memoryKey, JSON.stringify({ y:y.current })); } catch { /* sin almacenamiento */ }
     };
     window.addEventListener("scroll", note, { passive:true });
     return () => window.removeEventListener("scroll", note);
-  }, [suspended, collapsed, memoryKey]);
-
-  // Colapsar: solo cuando la tarjeta ya está totalmente oculta y el scroll se detuvo.
-  useEffect(() => {
-    if (collapsed || suspended) return;
-    let timer, touching = false;
-    const collapse = () => {
-      const card = detailsRef.current;
-      if (touching || !card || card.getBoundingClientRect().bottom > top + 1) return;
-      const before = contentRef.current.getBoundingClientRect().top;
-      flushSync(() => setCollapsed(true));
-      // El contenido queda exactamente donde estaba.
-      window.scrollBy(0, contentRef.current.getBoundingClientRect().top - before);
-    };
-    const schedule = () => { clearTimeout(timer); timer = setTimeout(collapse, SETTLE_MS); };
-    const start = () => { touching = true; };
-    const end = () => { touching = false; schedule(); };
-    const events = [["scroll", schedule], ["touchstart", start], ["touchend", end], ["touchcancel", end]];
-    events.forEach(([n, f]) => window.addEventListener(n, f, { passive:true }));
-    return () => { clearTimeout(timer); events.forEach(([n, f]) => window.removeEventListener(n, f)); };
-  }, [collapsed, top, suspended]);
-
-  // Expandir: gesto NUEVO hacia arriba que empieza en el tope. La inercia no cuenta.
-  useEffect(() => {
-    if (!collapsed || suspended) return;
-    const own = t => t.closest?.("textarea,select,[role=dialog]"); // tienen su propio scroll
-    const atTop = () => window.scrollY <= 1;
-    let startY = null, pulled = 0, armed = false, last = 0;
-    const touchStart = e => { startY = e.touches.length === 1 && atTop() && !own(e.target) ? e.touches[0].clientY : null; };
-    const touchMove = e => { if (startY !== null && e.touches[0].clientY - startY > PULL_TOUCH) setCollapsed(false); };
-    const wheel = e => {
-      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-      const now = Date.now();
-      if (now - last > 200) { armed = atTop() && !own(e.target); pulled = 0; }
-      last = now;
-      if (!armed || e.deltaY >= 0) { pulled = 0; return; }
-      pulled -= e.deltaY * (e.deltaMode === 1 ? 32 : 1);
-      if (pulled > PULL_WHEEL) setCollapsed(false);
-    };
-    const events = [["touchstart", touchStart], ["touchmove", touchMove], ["wheel", wheel]];
-    events.forEach(([n, f]) => window.addEventListener(n, f, { passive:true }));
-    return () => events.forEach(([n, f]) => window.removeEventListener(n, f));
-  }, [collapsed, suspended]);
+  }, [suspended, memoryKey]);
 
   const expand = () => { window.scrollTo(0, 0); setCollapsed(false); };
   const select = name => {

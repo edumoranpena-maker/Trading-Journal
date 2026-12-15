@@ -6,6 +6,7 @@ import SessionShell from "./SessionShell";
 import BacktestingTradeDocument from "./BacktestingTradeDocument";
 import { getDraft, saveDraft, dropDraft } from "../lib/persist";
 import { useOverlay } from "../lib/overlays";
+import { confirmAction } from "../lib/confirm";
 import MenuIcon from "./MenuIcon";
 import { useLocation, useNavigate } from "react-router";
 import { PATHS, SECTION_SLUGS, parsePath, sessionPath, tradePath } from "../routes";
@@ -32,7 +33,8 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
   const openTrade = t => navigate(tradePath(openId, t.id), { state:{ from:journalPath } });
   // Cada trade recorrido es una entrada del historial (Atrás/Adelante funcionan); «hops» permite volver al Journal de una vez.
   const goTrade = id => navigate(tradePath(openId, id) + location.search, { state:{ ...location.state, hops:(location.state?.hops || 0) + 1, pxDepth:0 } });
-  const closeTrade = () => location.state?.from === journalPath ? navigate(-1 - (location.state.pxDepth || 0) - (location.state.hops || 0)) : navigate(journalPath, { replace:true });
+  const here = useRef(location); here.current = location;
+  const closeTrade = () => { const st = here.current.state; if (st?.from === journalPath) navigate(-1 - (st.pxDepth || 0) - (st.hops || 0)); else navigate(journalPath, { replace:true }); };
   const setDocTab = id => navigate(location.pathname + (id === "data" ? "" : `?tab=${id}`), { replace:true, state:location.state });
   const openSession = id => navigate(sessionPath(id), { state:{ from:PATHS.backtesting } });
   // Si se llegó desde la lista, es un "atrás"; con enlace directo, va a la lista.
@@ -53,10 +55,10 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
   // Borrador del formulario de sesión: se guarda al escribir y solo se borra al guardar o descartar.
   const formLast = useRef(null), formBase = useRef(null), formKey = f => `session:${f.id || "new"}`;
   const dirtyForm = () => form && JSON.stringify(form) !== JSON.stringify(formBase.current);
-  function openForm(base) {
+  async function openForm(base) {
     const d = getDraft(formKey(base)), same = d && d.base === JSON.stringify(base);
     formBase.current = { ...base };
-    const use = d && (same || window.confirm(L("Hay un borrador de esta sesión de una versión anterior. ¿Recuperarlo?", "There is a draft from an older version of this session. Restore it?")));
+    const use = d && (same || await confirmAction({ message:L("Hay un borrador de esta sesión de una versión anterior. ¿Recuperarlo?", "There is a draft from an older version of this session. Restore it?"), confirmLabel:L("Recuperar", "Restore"), cancelLabel:L("No", "No"), danger:false }));
     formLast.current = JSON.stringify(use ? d.value : base);   // abrir sin modificar no renueva el plazo
     setForm(use ? d.value : { ...base });
   }
@@ -65,10 +67,11 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
     formLast.current = JSON.stringify(form);
     if (dirtyForm()) saveDraft(formKey(form), JSON.stringify(formBase.current), form);
   }, [form]);
+  const leaveForm = () => { if (form) dropDraft(formKey(form)); setForm(null); setError(null); };
   const closeForm = () => {
-    if (dirtyForm() && !window.confirm(L("¿Descartar los cambios sin guardar?", "Discard unsaved changes?"))) return false;
-    if (form) dropDraft(formKey(form));
-    setForm(null); setError(null);
+    if (!dirtyForm()) return leaveForm();
+    confirmAction({ message:L("¿Descartar los cambios sin guardar?", "Discard unsaved changes?"), confirmLabel:L("Descartar", "Discard") }).then(ok => ok && leaveForm());
+    return false;   // el formulario sigue abierto hasta que se confirme
   };
   useOverlay(!!form, () => busy ? false : closeForm());   // Atrás cierra el modal sin salir de la sesión
   useOverlay(!!removing, () => { if (busy) return false; setRemoving(null); setError(null); });
