@@ -118,5 +118,5 @@ export async function canvasesToPDF(canvases, fileName, { pageWidthMm = 210 } = 
 export function reportFileName(reportType, periodLabel, ext) {
   const slug = String(periodLabel || "periodo").normalize("NFD").replace(/[̀-ͯ]/g, "")
     .replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "").toLowerCase();
-  return `pulsecore_${reportType}_${slug}_${new Date().toISOString().slice(0, 10)}.${ext}`;
+  return `doersx_${reportType}_${slug}_${new Date().toISOString().slice(0, 10)}.${ext}`;
 }

@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { hasLayers } from "./overlays";
 
-const PULL_TOUCH = 90, PULL_WHEEL = 140, WHEEL_GAP = 220;
+const PULL_TOUCH = 90, PULL_WHEEL = 650, WHEEL_GAP = 500, WHEEL_STEP = 110;   // unas 6 muescas de rueda empujando en el borde
 const atTop = () => window.scrollY <= 1;
 const atBottom = () => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
 const ownScroll = el => {   // campos, diálogos y zonas con scroll vertical propio
@@ -71,10 +71,10 @@ export function useDocumentPager({ enabled, prevId, nextId, onGo, ref }) {
       wheelAt = now;
       if (fresh) { total = 0; armed = !blocked(e.target) && (d > 0 ? atBottom() : atTop()) ? d : null; }
       if (armed !== d) return;
-      total += Math.abs(e.deltaY) * (e.deltaMode === 1 ? 32 : 1);
+      total += Math.min(WHEEL_STEP, Math.abs(e.deltaY) * (e.deltaMode === 1 ? 32 : 1));   // un golpe fuerte no cuenta de más
       clearTimeout(idle);
       if (total >= PULL_WHEEL && target(d)) { armed = null; go(d); }   // la inercia restante queda desarmada
-      else { drag(d, total, PULL_WHEEL); idle = setTimeout(reset, 400); }
+      else { drag(d, total, PULL_WHEEL); idle = setTimeout(reset, 600); }
     };
 
     const events = [["touchstart", touchStart, true], ["touchmove", touchMove, false], ["touchend", touchEnd, true], ["touchcancel", reset, true], ["wheel", wheel, true]];

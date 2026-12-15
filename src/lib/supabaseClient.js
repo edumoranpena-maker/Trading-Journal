@@ -11,7 +11,7 @@ const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 if (!SUPABASE_URL || !SUPABASE_KEY) {
   throw new Error(
-    "[TradePulse] Variables de entorno faltantes.\n" +
+    "[DoersX] Variables de entorno faltantes.\n" +
     "Asegúrate de tener VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en .env.local"
   );
 }
@@ -24,5 +24,5 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
     autoRefreshToken: false,
   },
   db:     { schema: "public" },
-  global: { headers: { "x-app-name": "tradepulse-journal-pro" } },
+  global: { headers: { "x-app-name": "doersx" } },
 });
