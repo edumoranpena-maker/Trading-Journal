@@ -5,6 +5,7 @@ import { useOutbox, enqueue, retry, discard, uuid } from "../../lib/threadOutbox
 import { LinkifiedText, LinkPreviewCard, LinkExpandModal, usePreviewMap } from "../../lib/linkPreview";
 import ThreadViewer from "./ThreadViewer";
 import { useOverlay } from "../../lib/overlays";
+import { confirmAction } from "../../lib/confirm";
 import ThreadComposer, { extOf, sizeOf } from "./ThreadComposer";
 import { openAndFocus, useComposerBack } from "./composerBack";
 import { useAttachments, AttachButtons, DropHint } from "./useAttachments";
@@ -92,7 +93,7 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
     {status === "publishing" && <span aria-hidden="true" style={{ width:10, height:10, borderRadius:"50%", border:`2px solid ${G.border}`, borderTopColor:G.textSec, animation:"spin 0.8s linear infinite" }}/>}
     <span>{status === "publishing" ? L("Publicando…", "Publishing…") : status === "published" ? L("Publicado ✓", "Published ✓") : status === "error" ? op.error : L("Editado ✓", "Edited ✓")}</span>
     {status === "error" && <><button type="button" onClick={() => retry(op.id)} style={{ background:"none", border:"none", color:G.red, textDecoration:"underline", cursor:"pointer", fontSize:11, padding:0 }}>{L("Reintentar", "Retry")}</button>
-      <button type="button" onClick={() => { if (window.confirm(L("¿Descartar esta publicación y sus archivos?", "Discard this post and its files?"))) discard(op.id); }} style={{ background:"none", border:"none", color:G.textMuted, cursor:"pointer", fontSize:11, padding:0 }}>{L("Descartar", "Discard")}</button></>}
+      <button type="button" onClick={async () => { if (await confirmAction({ message:L("¿Descartar esta publicación y sus archivos?", "Discard this post and its files?"), confirmLabel:L("Descartar", "Discard") })) discard(op.id); }} style={{ background:"none", border:"none", color:G.textMuted, cursor:"pointer", fontSize:11, padding:0 }}>{L("Descartar", "Discard")}</button></>}
   </span>;
   const menu = status === "publishing" || status === "error" ? null : <PostMenu G={G} lang={lang} onEdit={() => openAndFocus(startEdit, editRef)} onShare={share} onDelete={onDelete}/>;
 
@@ -198,7 +199,7 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
     const n = kind === "thread" ? thread.updates.length : 0;
     const q = kind === "update" ? L("¿Eliminar este update y sus archivos?", "Delete this update and its files?")
       : n ? L(`¿Eliminar la publicación inicial? También se ${n === 1 ? "eliminará su update" : `eliminarán sus ${n} updates`} y todos sus archivos.`, `Delete the initial post? Its ${n === 1 ? "update" : `${n} updates`} and all files will be deleted too.`) : L("¿Eliminar la publicación y sus archivos?", "Delete the post and its files?");
-    if (!window.confirm(q)) return;
+    if (!(await confirmAction({ message:q, confirmLabel:L("Eliminar", "Delete") }))) return;
     const paths = (kind === "thread" ? [...entry.media, ...entry.updates.flatMap(u => u.media)] : entry.media).map(m => m.storage_path);
     const { error } = await deletePost(kind, entry.id, paths);
     if (error) return setError(error);

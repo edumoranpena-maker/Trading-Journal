@@ -5,6 +5,7 @@ import { useState, useRef, useEffect } from "react";
 import { useDraftState } from "../../lib/persist";
 import { useLinkPreviews, LinkPreviewCard } from "../../lib/linkPreview";
 import { useAttachments, AttachButtons, DropHint } from "./useAttachments";
+import { confirmAction } from "../../lib/confirm";
 import { useComposerBack, useAboveKeyboard } from "./composerBack";
 import ThreadAttachments from "./ThreadAttachments";
 
@@ -25,7 +26,7 @@ export default function ThreadComposer({ G, lang, draftId, placeholder, submitLa
     filesRef.current = []; setFiles([]); dr.clear();      // los archivos pasan a la cola, que se encarga de las vistas previas
     onPublish(payload);
   }
-  const cancel = () => { if ((f.text.trim() || files.length) && !window.confirm(L("¿Descartar lo que has escrito?", "Discard what you wrote?"))) return; dr.clear(); onCancel?.(); };
+  const cancel = async () => { if ((f.text.trim() || files.length) && !(await confirmAction({ message:L("¿Descartar lo que has escrito?", "Discard what you wrote?"), confirmLabel:L("Descartar", "Discard") }))) return; dr.clear(); onCancel?.(); };
 
   const ownRef = useRef(null), textRef = inputRef || ownRef;
   // Con «Cancelar» (updates) es un modal mientras está abierto; la publicación inicial, fija, solo cuando tiene contenido.
