@@ -8,7 +8,7 @@ import { tickerOf } from "../lib/instrumentLogos";
 import { usePersistentState } from "../lib/persist";
 import { fetchTrades, saveTrade, deleteTrade } from "../services/backtestingService";
 
-export default function BacktestingTradeDocument({ G, lang, sessionId, tradeId, tab, onTab, onClose, TradeForm, onSaved, onDeleted, Avatar, avatar }) {
+export default function BacktestingTradeDocument({ G, lang, sessionId, tradeId, initialCapital, tab, onTab, onClose, TradeForm, onSaved, onDeleted, Avatar, avatar }) {
   const L = (es, en) => lang === "en" ? en : es;
   const [trades, setTrades] = useState(null);
   const [error, setError] = useState(null);
@@ -60,6 +60,6 @@ export default function BacktestingTradeDocument({ G, lang, sessionId, tradeId, 
       : !trade ? message(L("Trade no encontrado. Usa la flecha para volver al Journal.","Trade not found. Use the arrow to return to the Journal."))
       : editing ? <div>{errorBox}<TradeForm backtest draftId={`bt:${sessionId}:${tradeId}`} saving={busy} onSave={save} onCancel={() => { setEditing(false); setError(null); }}
           initial={{ ...trade, hora:trade.hora?.slice(0,5) || "", exit_time:trade.exit_time?.slice(0,5) || "", capital:String(trade.capital), rr:trade.rr ?? "" }}/></div>
-      : tab === "data" || !tab ? <><TradeDetails G={G} lang={lang} trade={trade} number={number}/>{errorBox}</> : tab === "thread" ? <ThreadTab G={G} lang={lang} tradeId={tradeId} author={{ name:"Trader", avatar, Avatar }}/> : null}
+      : tab === "data" || !tab ? <><TradeDetails G={G} lang={lang} trade={trade} number={number} initialCapital={initialCapital}/>{errorBox}</> : tab === "thread" ? <ThreadTab G={G} lang={lang} tradeId={tradeId} author={{ name:"Trader", avatar, Avatar }}/> : null}
   </TradeDocument>;
 }

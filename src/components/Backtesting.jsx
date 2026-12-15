@@ -10,7 +10,7 @@ import { useLocation, useNavigate } from "react-router";
 import { PATHS, SECTION_SLUGS, parsePath, sessionPath, tradePath } from "../routes";
 
 const today = () => new Date().toLocaleDateString("en-CA");
-const SECTIONS = ["Rules","Journal","Performance","Evaluation"];
+const SECTIONS = ["Rules","Journal","Performance","Evaluation","Simulation"];
 const EMPTY = { name:"", trading_system:"", system_version:"", asset:"", start_date:"", end_date:"", to_present:false };
 
 export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
@@ -95,6 +95,12 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
     if (f.end_date && f.end_date < f.start_date)
       return setError(L("La fecha final es anterior a la inicial.", "End date is before start date."));
     f.asset = f.asset.toUpperCase();
+    // Capital inicial opcional: sin valor no se asume ninguno.
+    const capital = String(f.initial_capital ?? "").trim().replace(",", ".");
+    if (capital && !(Number(capital) > 0)) return setError(L("El capital inicial debe ser un importe positivo.", "Initial capital must be a positive amount."));
+    if (capital) f.initial_capital = Number(capital);
+    else if (f.id && list.find(s => s.id === f.id)?.initial_capital !== undefined) f.initial_capital = null;
+    else delete f.initial_capital;
     mutate(f.id ? api.updateSession(f.id, f) : api.createSession(f), row => { replace(row); dropDraft(formKey(f)); setForm(null); });
   }
 
@@ -152,9 +158,8 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
           <span style={{ width:16, height:16, borderRadius:"50%", border:`2px solid ${G.border}`, borderTopColor:G.accent, animation:"spin 0.8s linear infinite" }}/>
           {L("Cargando sesiones…","Loading sessions…")}</p>
       : loadError ? <>{errorBox(loadError)}<button style={ghost} onClick={load}>{L("Reintentar","Retry")}</button></>
-      : open ? <><SessionShell key={open.id} memoryKey={`px-journal:${open.id}`} suspended={!!tradeId} G={G} lang={lang} title={open.name} sections={SECTIONS} section={section} onSection={setSection}
+      : open ? <><SessionShell key={open.id} memoryKey={`px-journal:${open.id}`} suspended={!!tradeId} G={G} lang={lang} title={open.name} sections={SECTIONS} shortLabels={{ Evaluation:"Evaluate" }} section={section} onSection={setSection}
           onBack={toList} details={<>
-          <button style={{ ...ghost, marginBottom:12 }} onClick={toList}>← {L("Sesiones","Sessions")}</button>
           {error && !form && !removing && errorBox(error)}
           <div style={{ ...card, marginBottom:4 }}>
             <div style={{ ...row, justifyContent:"space-between", marginBottom:14 }}>
@@ -175,7 +180,7 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
             ? <BacktestingJournal key={open.id} G={G} lang={lang} session={open} TradeForm={TradeForm} onOpen={openTrade} version={version} onChanged={(n, at) => setList(l => l.map(s => s.id === open.id ? { ...s, trades_count:n, updated_at:at } : s))}/>
             : <div style={card}><p style={{ fontSize:12, color:G.textMuted }}>{section}: {L("disponible en una próxima fase.","coming in a later phase.")}</p></div>}
         </SessionShell>
-        {tradeId && <BacktestingTradeDocument key={tradeId} Avatar={Avatar} avatar={avatar} G={G} lang={lang} sessionId={open.id} tradeId={tradeId} TradeForm={TradeForm}
+        {tradeId && <BacktestingTradeDocument key={tradeId} Avatar={Avatar} avatar={avatar} G={G} lang={lang} sessionId={open.id} initialCapital={open.initial_capital} tradeId={tradeId} TradeForm={TradeForm}
           tab={new URLSearchParams(location.search).get("tab") || "data"} onTab={setDocTab} onClose={closeTrade}
           onDeleted={() => { setVersion(v => v + 1); setList(l => l.map(s => s.id === open.id ? { ...s, trades_count:Math.max(0, (s.trades_count || 1) - 1) } : s)); closeTrade(); }}
           onSaved={row => { setVersion(v => v + 1); setList(l => l.map(s => s.id === open.id ? { ...s, updated_at:row.updated_at } : s)); }}/>}
@@ -215,6 +220,7 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
           <label style={{ ...row, fontSize:12 }}><input type="checkbox" checked={form.to_present} onChange={e => setForm({ ...form, to_present:e.target.checked, end_date:"" })}/>{L("Continuar hasta la fecha actual","Continue to current date")}</label>
         </>)}
         {group(L("Configuración","Setup"), <>
+          {field("initial_capital", L("Capital inicial ($)","Initial capital ($)"), { inputMode:"decimal", placeholder:"10000" })}
           {field("system_version", L("Versión del sistema","System version"), { placeholder:"v1.0" })}
         </>)}
         {error && errorBox(error)}
