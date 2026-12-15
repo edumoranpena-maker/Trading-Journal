@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef, useCallback, createContext, useContext } from "react";
 
 // ─── Settings persistence ──────────────────────────────────────────────────────
-const SETTINGS_KEY = "pulsecore_settings";
+const SETTINGS_KEY = "doersx_settings";
 function loadSettings() {
   try { return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; } catch { return {}; }
 }
@@ -195,10 +195,10 @@ function makeTokens(theme) {
   return {
     bg:"#080808", surface:"#111111", surfaceAlt:"#191919", surfaceHov:"#222222",
     border:"#1a1a1a", borderHov:"#2a2a2a",
-    accent:"#C6F54A", accentDim:"rgba(198,245,74,0.10)",
+    accent:"#D5F54A", accentDim:"rgba(213,245,74,0.10)",
     red:"#E94C70", redDim:"rgba(233,76,112,0.12)",
     yellow:"#e8b320", yellowDim:"rgba(232,179,32,0.12)",
-    amber:"#C6F54A", amberDim:"rgba(198,245,74,0.10)",
+    amber:"#D5F54A", amberDim:"rgba(213,245,74,0.10)",
     blue:"#7c9cff", blueDim:"rgba(124,156,255,0.10)",
     white:"#F2F2F2", textPrimary:"#F2F2F2", textSec:"#9a9a9a", textMuted:"#777777",
     ...fonts,
@@ -230,10 +230,6 @@ function makeStyle(G) { return `
   .rh:hover{background:${G.surfaceHov}!important}
   .pill:hover{border-color:${G.borderHov}!important;color:${G.textPrimary}!important}
   .hero-ring{position:absolute;top:16px;right:18px}
-  .tog-wrap{display:flex;min-width:0}
-  .tog-wrap>div{min-width:0!important}
-  .tog-period{flex-shrink:0}
-  .subbar-in{display:flex;align-items:center;gap:14px;padding-top:10px;padding-bottom:10px}
   .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
   .tabs-scroll{display:flex;overflow-x:auto;scrollbar-width:none}
   .tabs-scroll::-webkit-scrollbar{display:none}
@@ -250,10 +246,7 @@ function makeStyle(G) { return `
     .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
     .hero-grid{gap:8px}
     .hero-ring{top:14px;right:14px}
-    .hero-ring>div{transform:scale(0.62);transform-origin:top right}
-    .tog-wrap{min-width:0;flex:0 1 auto}
-    .tog-period{flex-shrink:0}
-    .subbar-in{flex-direction:column;align-items:center;gap:8px;padding-top:8px;padding-bottom:8px}
+    .hero-ring>div{transform:scale(0.72);transform-origin:top right}
     .split-2{grid-template-columns:1fr}
     .hide-sm{display:none}
     .tabs-scroll button{padding:8px 11px!important;font-size:12px!important}
@@ -295,7 +288,7 @@ function Icon({ name, size=16, color="currentColor", stroke=1.8 }) {
   );
 }
 
-const AVATAR_KEY = "pulsex_avatar";
+const AVATAR_KEY = "doersx_avatar";
 function loadAvatar() { try { return localStorage.getItem(AVATAR_KEY) || ""; } catch { return ""; } }
 function saveAvatar(v) { try { v ? localStorage.setItem(AVATAR_KEY, v) : localStorage.removeItem(AVATAR_KEY); } catch {} }
 
@@ -315,16 +308,8 @@ function Avatar({ src, size=34, initials="TR", ring=false }) {
 }
 
 // Generic dropdown used by the account switcher and the period bar.
-// Escritorio y pantallas apaisadas: la navegación sube a la barra superior.
-function useWideNav() {
-  const [wide, setWide] = useState(() => window.matchMedia(WIDE_NAV).matches);
-  useEffect(() => { const m = window.matchMedia(WIDE_NAV), f = () => setWide(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
-  return wide;
-}
-
 function Dropdown({ value, options, onChange, label, icon, align="left", minWidth=0, disabled=false, tone="default" }) {
   const [open, setOpen] = useState(false);
-  useOverlay(open, () => setOpen(false));
   const ref = useRef(null);
   useEffect(() => {
     if (!open) return;
@@ -387,7 +372,6 @@ function Dropdown({ value, options, onChange, label, icon, align="left", minWidt
 function ProfileDrawer({ onClose, avatar, setAvatar }) {
   const { theme, lang, setTheme, setLang, T } = useContext(SettingsCtx);
   const fileRef = useRef(null);
-  useOverlay(true, onClose);
 
   useEffect(() => {
     const k = e => { if (e.key === "Escape") onClose(); };
@@ -521,212 +505,24 @@ function ProfileDrawer({ onClose, avatar, setAvatar }) {
   );
 }
 
-// ─── Period toggle: one compact toggle, popover with type + dynamic period ────
-const MON_EN = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-const PERIOD_TYPES = [
-  { id:"annual",    label:"Annual" },
-  { id:"quarterly", label:"Quarterly" },
-  { id:"monthly",   label:"Monthly" },
-  { id:"weekly",    label:"Weekly" },
-];
-const pad2 = n => String(n).padStart(2, "0");
-const mondayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() + ((d.getDay() === 0 ? -6 : 1) - d.getDay()));
-const mondayKey = m => `${m.getFullYear()}-${pad2(m.getMonth()+1)}-${pad2(m.getDate())}`;
-function isoWeekInfo(mon) {
-  const thu = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 3);
-  const jan1 = new Date(thu.getFullYear(), 0, 1);
-  return { week: Math.ceil(((thu - jan1) / 86400000 + 1) / 7), year: thu.getFullYear() };
-}
-function periodLabel(tf, id) {
-  if (tf === "alltime") return "All time";
-  if (!id) return "—";
-  if (tf === "annual") return id;
-  if (tf === "quarterly") { const [y, q] = id.split("-Q"); return `Q${q} ${y}`; }
-  if (tf === "monthly")   { const [y, m] = id.split("-").map(Number); return `${MON_EN[m]} ${y}`; }
-  if (tf === "weekly")    { const [y, m, d] = id.split("-").map(Number); const w = isoWeekInfo(new Date(y, m-1, d)); return `Week ${w.week} · ${w.year}`; }
-  return id;
-}
-function periodYear(tf, id) {
-  if (!id) return null;
-  if (tf === "weekly") { const [y, m, d] = id.split("-").map(Number); return isoWeekInfo(new Date(y, m-1, d)).year; }
-  const y = parseInt(id); return isNaN(y) ? null : y;
-}
-
-function PeriodToggle({ tf, tfPeriod, trades, onPick }) {
-  const [open, setOpen] = useState(false);
-  useOverlay(open, () => setOpen(false));
-  const [draftTf, setDraftTf] = useState(tf);
-  const [year, setYear] = useState(null);
-  const [offset, setOffset] = useState(0);
-  const ref = useRef(null);
-
-  // What exists in the data
-  const avail = useMemo(() => {
-    const months = new Set(), quarters = new Set(), years = new Set(), weeks = new Map();
-    trades.forEach(t => {
-      const d = parseLocalDate(t.date), y = d.getFullYear(), m = d.getMonth();
-      months.add(`${y}-${m}`); quarters.add(`${y}-Q${Math.floor(m/3)+1}`); years.add(y);
-      const mon = mondayOf(d), k = mondayKey(mon);
-      if (!weeks.has(k)) weeks.set(k, { id:k, mon, ...isoWeekInfo(mon) });
-    });
-    return { months, quarters, years, weeks: [...weeks.values()].sort((a,b) => b.id.localeCompare(a.id)) };
-  }, [trades]);
-
-  const yearsFor = type => {
-    const set = type === "weekly" ? new Set(avail.weeks.map(w => w.year)) : avail.years;
-    return [...set].sort((a,b) => a - b);
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const h = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    const k = e => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", h);
-    document.addEventListener("touchstart", h, { passive:true });
-    document.addEventListener("keydown", k);
-    return () => { document.removeEventListener("mousedown", h); document.removeEventListener("touchstart", h); document.removeEventListener("keydown", k); };
-  }, [open]);
-
-  const POP_W = typeof window !== "undefined" ? Math.min(276, window.innerWidth - 16) : 276;
-  function toggle() {
-    if (!open) {
-      // keep the popover inside the viewport
-      const r = ref.current.getBoundingClientRect();
-      const x = Math.max(8, Math.min(r.left, window.innerWidth - 8 - POP_W));
-      setOffset(x - r.left);
-      setDraftTf(tf === "alltime" ? "monthly" : tf);
-      const ys = yearsFor(tf === "alltime" ? "monthly" : tf);
-      setYear(periodYear(tf, tfPeriod) ?? ys[ys.length-1] ?? new Date().getFullYear());
-    }
-    setOpen(o => !o);
-  }
-
-  const ys = yearsFor(draftTf);
-  const yi = ys.indexOf(year);
-  const canPrev = yi > 0, canNext = yi >= 0 && yi < ys.length - 1;
-  const isSel = id => draftTf === tf && id === tfPeriod;
-  const pick = id => { onPick(draftTf, id); setOpen(false); };
-
-  const chip = (key, label, id, enabled) => {
-    const sel = isSel(id);
-    return (
-      <button key={key} disabled={!enabled} onClick={() => pick(id)}
-        style={{
-          border:"none", borderRadius:11, padding:"9px 4px", fontSize:12, fontFamily:G.fontUI, fontWeight: sel ? 500 : 400,
-          background: sel ? G.amberDim : G.surfaceAlt, color: sel ? G.amber : enabled ? G.textSec : G.textMuted,
-          opacity: enabled ? 1 : 0.4, cursor: enabled ? "pointer" : "default", transition:"background 0.15s",
-        }}
-        onMouseEnter={e => { if (enabled && !sel) e.currentTarget.style.background = G.surfaceHov; }}
-        onMouseLeave={e => { if (enabled && !sel) e.currentTarget.style.background = G.surfaceAlt; }}>
-        {label}
-      </button>
-    );
-  };
-
-  let body = null;
-  if (draftTf === "annual") {
-    body = <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:6 }}>
-      {[...ys].reverse().map(y => chip(y, `${y}`, `${y}`, true))}
-    </div>;
-  } else if (draftTf === "quarterly") {
-    body = <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:6 }}>
-      {[1,2,3,4].map(q => chip(q, `Q${q}`, `${year}-Q${q}`, avail.quarters.has(`${year}-Q${q}`)))}
-    </div>;
-  } else if (draftTf === "monthly") {
-    body = <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:6 }}>
-      {MON_EN.map((m, i) => chip(i, m, `${year}-${i}`, avail.months.has(`${year}-${i}`)))}
-    </div>;
-  } else {
-    const wk = avail.weeks.filter(w => w.year === year);
-    body = <div style={{ display:"flex", flexDirection:"column", gap:4, maxHeight:188, overflowY:"auto", margin:"0 -2px", padding:"0 2px" }}>
-      {wk.length === 0 && <div style={{ fontSize:11.5, color:G.textMuted, padding:"10px 4px" }}>No weeks</div>}
-      {wk.map(w => {
-        const sel = isSel(w.id), end = new Date(w.mon.getFullYear(), w.mon.getMonth(), w.mon.getDate()+6);
-        const range = w.mon.getMonth() === end.getMonth() ? `${MON_EN[w.mon.getMonth()]} ${w.mon.getDate()}–${end.getDate()}` : `${MON_EN[w.mon.getMonth()]} ${w.mon.getDate()} – ${MON_EN[end.getMonth()]} ${end.getDate()}`;
-        return (
-          <button key={w.id} onClick={() => pick(w.id)}
-            style={{ display:"flex", justifyContent:"space-between", alignItems:"center", border:"none", borderRadius:11, padding:"9px 11px", fontSize:12, fontFamily:G.fontUI, fontWeight: sel ? 500 : 400, background: sel ? G.amberDim : G.surfaceAlt, color: sel ? G.amber : G.textSec, cursor:"pointer" }}
-            onMouseEnter={e => { if (!sel) e.currentTarget.style.background = G.surfaceHov; }}
-            onMouseLeave={e => { if (!sel) e.currentTarget.style.background = G.surfaceAlt; }}>
-            <span>Week {w.week}</span><span style={{ fontSize:10.5, color:sel ? G.amber : G.textMuted }}>{range}</span>
-          </button>
-        );
-      })}
-    </div>;
-  }
-
-  const arrow = (dir, on) => (
-    <button disabled={!on} onClick={() => setYear(ys[yi + dir])} aria-label={dir < 0 ? "Previous year" : "Next year"}
-      style={{ width:26, height:26, borderRadius:9, border:"none", background:G.surfaceAlt, color:G.textSec, opacity:on?1:0.3, cursor:on?"pointer":"default", display:"flex", alignItems:"center", justifyContent:"center" }}>
-      <span style={{ display:"flex", transform: dir < 0 ? "rotate(180deg)" : "none" }}><Icon name="chevR" size={13}/></span>
-    </button>
-  );
-
-  return (
-    <div ref={ref} style={{ position:"relative", flex:"0 1 auto", minWidth:0 }}>
-      {/* Toggle — same visual treatment as the Account toggle */}
-      <button onClick={toggle} aria-haspopup="dialog" aria-expanded={open}
-        style={{
-          width:"100%", display:"flex", alignItems:"center", gap:8, padding:"8px 13px",
-          background: open ? G.surfaceHov : G.surface, border:"1px solid transparent", borderRadius:16,
-          cursor:"pointer", color:G.textPrimary, transition:"all 0.15s", textAlign:"left",
-        }}>
-        <span style={{ display:"flex", flexDirection:"column", minWidth:0, flex:1 }}>
-          <span style={{ fontSize:10, color:G.textMuted, lineHeight:1, marginBottom:4 }}>Period</span>
-          <span style={{ fontSize:12, fontWeight:500, fontFamily:G.fontUI, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", lineHeight:1.1 }}>{periodLabel(tf, tfPeriod)}</span>
-        </span>
-        <span style={{ color:G.textMuted, display:"flex", transform:open?"rotate(180deg)":"none", transition:"transform 0.15s" }}><Icon name="chevD" size={13}/></span>
-      </button>
-
-      {open && (
-        <div className="menu-pop" role="dialog" aria-label="Period" style={{
-          position:"absolute", top:"calc(100% + 6px)", left:offset, width:POP_W, maxHeight:"min(430px, calc(100vh - 130px))", overflowY:"auto",
-          background:G.surfaceAlt, borderRadius:16, zIndex:200, boxShadow:"0 18px 50px rgba(0,0,0,0.6)", padding:10,
-        }}>
-          {/* Area 1 — period type */}
-          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:5 }}>
-            {PERIOD_TYPES.map(o => {
-              const sel = o.id === draftTf;
-              return (
-                <button key={o.id} role="radio" aria-checked={sel} onClick={() => {
-                    setDraftTf(o.id);
-                    const y2 = yearsFor(o.id);
-                    if (!y2.includes(year)) setYear(y2[y2.length-1] ?? year);
-                  }}
-                  style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:6, padding:"9px 11px", borderRadius:11, border:"none", cursor:"pointer",
-                    background: sel ? G.amberDim : "transparent", color: sel ? G.amber : G.textSec, fontSize:12, fontFamily:G.fontUI, fontWeight: sel ? 500 : 400 }}
-                  onMouseEnter={e => { if (!sel) e.currentTarget.style.background = G.surfaceHov; }}
-                  onMouseLeave={e => { if (!sel) e.currentTarget.style.background = "transparent"; }}>
-                  <span>{o.label}</span>{sel && <Icon name="check" size={13}/>}
-                </button>
-              );
-            })}
-          </div>
-
-          <div style={{ height:1, background:G.border, margin:"10px 0" }}/>
-
-          {/* Area 2 — dynamic period selector */}
-          {draftTf !== "annual" && (
-            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:8 }}>
-              {arrow(-1, canPrev)}
-              <span className="num" style={{ fontSize:13, fontWeight:500 }}>{year}</span>
-              {arrow(1, canNext)}
-            </div>
-          )}
-          {ys.length === 0 ? <div style={{ fontSize:11.5, color:G.textMuted, padding:"8px 4px" }}>No data</div> : body}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Record count: part of the page content (not sticky)
-function PeriodCount({ count }) {
+// ─── Period bar: timeframe + period dropdowns, with record count below ────────
+function PeriodBar({ tf, setTf, tfPeriod, setTfPeriod, trades, count }) {
   const { T } = useContext(SettingsCtx);
+  const tfOpts = useMemo(() => mkTfOpts(T), [T]);
+  const periodOpts = useMemo(() => buildPeriodOptions(tf, trades), [tf, trades]);
+  const allTime = tf === "alltime";
   return (
-    <div className="num count-line" style={{ fontSize:12, color:G.textSec, fontFamily:G.fontUI, margin:"0 0 14px" }}>
-      <span style={{ color:G.textPrimary, fontWeight:500 }}>{count}</span>{" "}
-      {count === 1 ? T("trade registrado en este período") : T("trades registrados en este período")}
+    <div style={{ padding:"14px 0 4px" }}>
+      <div style={{ display:"flex", gap:8, alignItems:"stretch" }}>
+        <Dropdown label={T("Período")} value={tf} options={tfOpts} onChange={setTf} minWidth={128} icon={<Icon name="cal" size={15}/>} tone="amber"/>
+        {allTime
+          ? <Dropdown label={T("Rango")} value="all" options={[{ id:"all", label:T("Todo el historial") }]} onChange={()=>{}} disabled minWidth={160}/>
+          : <Dropdown label={tf==="weekly"?T("Semana"):tf==="monthly"?T("Mes"):tf==="quarterly"?T("Trimestre"):T("Año")} value={tfPeriod} options={periodOpts} onChange={setTfPeriod} minWidth={170}/>}
+      </div>
+      <div className="num" style={{ marginTop:10, fontSize:11.5, color:G.textSec, fontFamily:G.fontUI }}>
+        <span style={{ color:G.textPrimary, fontWeight:500, fontFamily:G.fontMono }}>{count}</span>{" "}
+        {count === 1 ? T("trade registrado en este período") : T("trades registrados en este período")}
+      </div>
     </div>
   );
 }
@@ -747,16 +543,9 @@ const USE_SUPABASE = true;
 
 // Importación condicional del hook — sólo carga Supabase si está activado.
 // En modo demo, usamos una implementación local que no toca la red.
-import { WIDE_NAV } from "./components/SessionShell";
-import ValidityStars, { isValidModel } from "./components/document/ValidityStars";
 import { useTrades } from "./hooks/useTrades";
 import { TrackRecordPage, buildTrackRecordData, paginateRows, periodDisplayName, TR_PAGE_W, TR_PAGE_H } from "./components/TrackRecord";
 import { captureNode, downloadCanvasPNG, canvasesToPDF, reportFileName } from "./lib/reportExport";
-import Backtesting from "./components/Backtesting";
-import { useLocation, useNavigate } from "react-router";
-import { PATHS, parsePath } from "./routes";
-import { useOverlay, useOverlayHost } from "./lib/overlays";
-import { usePersistentState, useDraftState, freshUI, enterSection, leaveSection, touchSection, setUI, dropUI, setLastSection, getLastSection, restoreScroll } from "./lib/persist";
 
 // ─── Design tokens (dark default — overridden reactively in App) ──────────────
 let G = makeTokens("dark");
@@ -1157,12 +946,10 @@ function MicroLabel({ children, hot=false, style }) {
 }
 
 // Thin number with a small, muted unit (reference style: 10,850 $)
-function BigNum({ value, unit, prefix, col, size=28, fluid, unitBase=false }) {
+function BigNum({ value, unit, col, size=28 }) {
   return (
-    <span className="num" style={{ fontFamily:G.fontUI, fontWeight:300, fontSize:fluid||size, lineHeight:1.05, letterSpacing:"-0.03em", color:col||G.textPrimary, whiteSpace:"nowrap" }}>
-      {prefix && <span style={{ fontSize:"0.5em", color:G.textMuted, marginRight:2, fontWeight:400 }}>{prefix}</span>}
-      {value}
-      {unit && <span style={{ fontSize:"0.42em", color:G.textMuted, marginLeft:3, fontWeight:400, ...(unitBase ? {} : { verticalAlign:"top", position:"relative", top:"0.2em" }) }}>{unit}</span>}
+    <span className="num" style={{ fontFamily:G.fontUI, fontWeight:300, fontSize:size, lineHeight:1.05, letterSpacing:"-0.03em", color:col||G.textPrimary, whiteSpace:"nowrap" }}>
+      {value}{unit && <span style={{ fontSize:size*0.42, color:G.textMuted, marginLeft:3, fontWeight:400, verticalAlign:"top", position:"relative", top:size*0.08 }}>{unit}</span>}
     </span>
   );
 }
@@ -1208,12 +995,14 @@ function SegRing({ segments, size=72, center, centerSub }) {
 }
 
 // Big headline stat (Win Rate / Profit)
-function HeroStat({ label, value, unit, prefix, col, tint, sub, ring }) {
+function HeroStat({ label, value, unit, col, sub, ring }) {
   return (
-    <div style={{ position:"relative", background:`linear-gradient(120deg, ${G.surface} 28%, ${(tint||G.accent)}3a 135%)`, borderRadius:24, padding:"18px 20px 18px", overflow:"hidden", minWidth:0 }}>
-      <MicroLabel hot>{label}</MicroLabel>
+    <div style={{ position:"relative", background:`linear-gradient(160deg, ${G.surfaceAlt} -30%, ${G.surface} 55%)`, borderRadius:24, padding:"18px 20px 18px", overflow:"hidden", minWidth:0 }}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start" }}>
+        <MicroLabel hot>{label}</MicroLabel>
+      </div>
       {ring && <div className="hero-ring">{ring}</div>}
-      <div style={{ margin:"14px 0 10px" }}><BigNum value={value} unit={unit} prefix={prefix} col={col} fluid={(String(value).length + (prefix?1:0)) >= 9 ? "clamp(21px, 5.6vw, 38px)" : "clamp(27px, 7.2vw, 46px)"} unitBase/></div>
+      <div style={{ margin:"14px 0 10px" }}><BigNum value={value} unit={unit} col={col} size={46}/></div>
       <div className="num" style={{ fontFamily:G.fontUI, fontSize:13, color:G.textSec, display:"flex", gap:6, flexWrap:"wrap", alignItems:"baseline" }}>{sub}</div>
     </div>
   );
@@ -1642,7 +1431,6 @@ function TFSelector({ value, onChange, options }) {
 function PeriodSelector({ tf, periodId, onChange, trades }) {
   const options = useMemo(() => buildPeriodOptions(tf, trades), [tf, trades]);
   const [open, setOpen] = useState(false);
-  useOverlay(open, () => setOpen(false));
   if (tf === "alltime" || !options.length) return null;
   const current = options.find(o => o.id === periodId) || options[0];
   return (
@@ -2188,7 +1976,6 @@ function GroupBars({ data, barColor }) {
 
 function TradeTable({ trades, onDelete, onEdit, showDelete=true }) {
   const [confirmId, setConfirmId] = useState(null);
-  useOverlay(!!confirmId, () => setConfirmId(null));
   const confirmTrade = confirmId ? trades.find(t => t.id === confirmId) : null;
 
   return (
@@ -2255,20 +2042,7 @@ function TradeTable({ trades, onDelete, onEdit, showDelete=true }) {
   );
 }
 
-// `backtest`: mismo formulario para el Journal de Backtesting.
-// Sesiones de Backtesting según la hora de entrada, que se interpreta como hora de Nueva York (ET).
-// Se compara la hora escrita, sin convertir zonas, así el horario de verano/invierno no influye.
-const BT_SESIONES = ["Asia","Frankfurt","London","New York"];
-function sessionAt(hora) {
-  const m = /^(\d{2}):(\d{2})/.exec(hora || ""); if (!m) return null;
-  const t = +m[1] * 60 + +m[2];
-  if (t >= 20 * 60 || t <= 1 * 60 + 59) return "Asia";          // 20:00–01:59 (cruza la medianoche)
-  if (t >= 2 * 60 && t <= 2 * 60 + 59) return "Frankfurt";      // 02:00–02:59
-  if (t >= 3 * 60 && t <= 7 * 60 + 30) return "London";         // 03:00–07:30
-  if (t >= 8 * 60 + 30 && t <= 16 * 60) return "New York";      // 08:30–16:00
-  return null;                                                  // fuera de rango: se conserva la sesión actual
-}
-function TradeForm({ initial, onSave, onCancel, backtest, saving, draftId }) {
+function TradeForm({ initial, onSave, onCancel }) {
   const { T } = useContext(SettingsCtx);
   const todayISO = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
   const empty = { date: todayISO, hora:"09:30", pair:"", sesion:"New York", capital:"", rr:"", setup:"IOF", ejecutado:true, validez:3, confluencias:[], estado_mental:"", link:"", direction:null };
@@ -2278,113 +2052,32 @@ function TradeForm({ initial, onSave, onCancel, backtest, saving, draftId }) {
   // existing edit flow has always passed. A plain `initial || empty` would
   // have silently dropped every other field (date, pair, ejecutado...) the
   // moment a partial object was passed instead of replaced-or-nothing.
-  const makeInitial = () => ({ ...empty, ...(backtest ? { ejecutado:"yes", modelo:"", mfe:"", mae:"", entry_price:"", exit_time:"", exit_price:"", journey:[] } : {}), ...initial });
-  const [f, setF, dr] = useDraftState(draftId || `trade:${initial?.id ?? "new"}`, initial, makeInitial);
-  const finish = async r => { if ((await r) !== false) dr.clear(); };   // el borrador solo se borra si Supabase guardó
-  const cancel = () => { if (dr.dirty && !window.confirm(T("¿Descartar los cambios sin guardar?"))) return; dr.clear(); onCancel(); };
-  const [formError, setFormError] = useState("");
-const [tried, setTried] = useState(false);   // se intentó guardar con datos pendientes
+  const [f, setF] = useState(() => ({ ...empty, ...initial }));
   const inp = { background:G.bg, border:`1px solid ${G.border}`, borderRadius:6, padding:"8px 11px", color:G.textPrimary, fontSize:11, fontFamily:G.fontMono, width:"100%", outline:"none" };
   const lbl = { fontSize:9, color:G.textSec, textTransform:"uppercase", letterSpacing:"0.12em", display:"block", marginBottom:4, fontFamily:G.fontDisplay };
   const set = k => e => setF(p => ({ ...p, [k]: e.target.value }));
   function toggleConf(c){setF(p=>({...p,confluencias:p.confluencias.includes(c)?p.confluencias.filter(x=>x!==c):[...p.confluencias,c]}));}
-  function submitBacktest(){
-const noEntry=f.ejecutado==="no_entry";
-const num=v=>noEntry||String(v??"").trim()===""?null:Number(v);
-const capital=Number(f.capital), rr=num(f.rr), mfe=num(f.mfe), mae=num(f.mae);
-const entry_price=num(f.entry_price), exit_price=num(f.exit_price), exit_time=noEntry?null:(f.exit_time||null);
-const evs=noEntry?[]:(f.journey||[]).filter(e=>e.time||String(e.price??"").trim()!==""||String(e.pct??"").trim()!=="");   // las filas vacías se descartan
-if(evs.some(e=>!e.time)) return setFormError("Indica la hora de cada evento del Trade journey.");
-const journey=evs.map(e=>({id:e.id,type:e.type,time:e.time,price:num(e.price),pct:num(e.pct)}));
-if([entry_price,exit_price,...journey.flatMap(e=>[e.price,e.pct])].some(v=>v!==null&&!Number.isFinite(v))) return setFormError("Hay precios o porcentajes no válidos (usa punto decimal).");
-if(missingNow.length){setTried(true);return;}
-if(!Number.isFinite(capital)||capital<0||[rr,mfe,mae].some(v=>v!==null&&!Number.isFinite(v))) return setFormError("Capital, R, MFE o MAE no válidos (usa punto decimal).");
-setFormError("");
-finish(onSave({...f, pair:f.pair.trim(), hora:f.hora||null, modelo:(f.modelo||"").trim(), capital, rr, mfe, mae, entry_price, exit_time, exit_price, journey}));
-}
-function submit(){if(backtest){submitBacktest();return;}if(!f.date||!f.pair||f.capital===""||f.rr==="")return;const capital=parseFloat(f.capital),rr=parseFloat(f.rr);if(isNaN(capital)||isNaN(rr))return;const pnl=parseFloat((rr*capital).toFixed(2));finish(onSave({...f,capital,rr,pnl,mercado:detectMercado(f.pair),id:f.id||Date.now()}));}
-  const vc = backtest ? (f.validez <= 2 ? [G.red, G.redDim] : [G.accent, G.accentDim]) : [G.blue, G.blueDim];
-const validezField = (<div><label style={lbl}>{T("Validez")} — <span style={{color:vc[0]}}>{f.validez}/4</span></label><div style={{display:"flex",gap:5,paddingTop:2}}>{[1,2,3,4].map(n=><button key={n} onClick={()=>setF(p=>({...p,validez:n}))} style={{flex:1,padding:"7px 0",background:n<=f.validez?vc[1]:G.bg,border:`1px solid ${n<=f.validez?vc[0]:G.border}`,borderRadius:5,color:n<=f.validez?vc[0]:G.textSec,cursor:"pointer",fontSize:11}}>{n}</button>)}</div></div>);
-const btValidezField = (<div style={{ gridColumn:"span 2" }}><label style={lbl}>{T("Validez")} — <span style={{color:isValidModel(f.validez)?G.accent:G.red}}>{isValidModel(f.validez)?"Modelo válido":"Modelo no válido"}</span></label><ValidityStars G={G} size={22} value={f.validez} onChange={n=>setF(p=>({...p,validez:n}))}/></div>);   // solo Backtesting
-const confField = (<div><label style={lbl}>{T("Confluencias")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{["Candle Bias","Daily Cycle"].map(c=>{const sel=f.confluencias.includes(c);return(<button key={c} onClick={()=>toggleConf(c)} style={{flex:1,padding:"7px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:9,fontFamily:G.fontMono,lineHeight:1.3}}>{c}</button>);})}</div></div>);
-const dirColor = v => backtest ? (v === "long" ? [G.accent, G.accentDim] : [G.red, G.redDim]) : [G.blue, G.blueDim];
-const dirField = (<div><label style={lbl}>{T("Dirección")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{[{v:"short",l:"Short"},{v:"long",l:"Long"}].map(d=>{const sel=f.direction===d.v;return(<button key={d.v} onClick={()=>setF(p=>({...p,direction:p.direction===d.v?null:d.v}))} style={{flex:1,padding:"8px 4px",background:sel?dirColor(d.v)[1]:G.bg,border:`1px solid ${sel?dirColor(d.v)[0]:G.border}`,borderRadius:5,color:sel?dirColor(d.v)[0]:G.textSec,cursor:"pointer",fontSize:11,fontFamily:G.fontDisplay,fontWeight:500}}>{T(d.l)}</button>);})}</div></div>);
-const missingNow = !backtest ? [] : [!f.date && ["date","Fecha"], !String(f.pair).trim() && ["pair","Activo"], String(f.capital).trim() === "" && ["capital","Capital arriesgado"], !String(f.modelo || "").trim() && ["modelo","Modelo de ejecución"], !f.ejecutado && ["ejecutado","Ejecutado"]].filter(Boolean);
-const reqMsg = tried && missingNow.length ? "Completa los campos obligatorios pendientes: " + missingNow.map(m => m[1]).join(", ") + "." : "";
-const bad = k => tried && missingNow.some(m => m[0] === k) ? { border:`1px solid ${G.red}` } : {};
-const star = <span style={{ color:G.red }}> *</span>;
-const noEntry = f.ejecutado === "no_entry";
-const setWhen = k => e => { const v = e.target.value; setF(p => { const n = { ...p, [k]:v }; const ses = p.sesionManual ? null : sessionAt(n.hora); return ses ? { ...n, sesion:ses } : n; }); };
-const pnlCalc = !noEntry && String(f.rr ?? "").trim() !== "" && String(f.capital).trim() !== "" && Number.isFinite(Number(f.rr)) && Number.isFinite(Number(f.capital)) ? Number(f.rr) * Number(f.capital) : null;
-const heading = t => <div style={{ gridColumn:"1 / -1", fontSize:10, color:G.textMuted, textTransform:"uppercase", letterSpacing:"0.12em", fontFamily:G.fontDisplay, marginTop:6 }}>{t}</div>;
-const numField = (k, label, ph, req) => <div><label style={lbl}>{label}{req && star}</label><input value={f[k] ?? ""} onChange={set(k)} placeholder={ph} disabled={noEntry && k !== "capital"} style={{ ...inp, ...bad(k) }}/></div>;
-const ejecField = <div style={{ gridColumn:"span 2" }}><label style={lbl}>{T("Ejecutado")}{star}</label><div style={{ display:"flex", gap:6, paddingTop:2 }}>{[["yes","Sí"],["no","No"],["no_entry","No entry"]].map(([v, l]) => { const sel = f.ejecutado === v; return <button key={v} type="button" onClick={() => setF(p => ({ ...p, ejecutado:v, ...(v === "no_entry" ? { rr:"", mfe:"", mae:"", entry_price:"", exit_time:"", exit_price:"", journey:[] } : {}) }))} style={{ flex:1, padding:"7px 4px", borderRadius:6, cursor:"pointer", fontSize:11, border:`1px solid ${sel ? G.blue : G.border}`, background:sel ? G.blueDim : G.bg, color:sel ? G.blue : G.textSec }}>{l}</button>; })}</div></div>;
-const L = (es) => es;
-const btFields = <>
-{heading(T("Identificación"))}
-<div><label style={lbl}>{T("Fecha")}{star}</label><input type="date" value={f.date} onChange={setWhen("date")} style={{...inp,...bad("date")}}/></div>
-<div><label style={lbl}>{T("Hora")}</label><input type="time" value={f.hora} onChange={setWhen("hora")} style={inp}/></div>
-<div><label style={lbl}>{T("Activo")}{star}</label><input value={f.pair} onChange={e=>setF(p=>({...p,pair:e.target.value.toUpperCase()}))} placeholder="EUR/USD, XAU..." style={{...inp,...bad("pair")}}/></div>
-<div><label style={lbl}>{T("Sesión")}</label><select value={f.sesion} onChange={e=>{const v=e.target.value;setF(p=>({...p,sesion:v,sesionManual:true}));}} style={inp}>{[...new Set([...BT_SESIONES, f.sesion])].map(s=><option key={s}>{s}</option>)}</select></div>
-{dirField}
-{heading(T("Resultado"))}
-{numField("capital", T("Capital arriesgado ($)"), "100", true)}
-{numField("rr", T("Resultado (R)"), "2.5 o -1")}
-<div><label style={lbl}>{T("P&L ($)")}</label><input value={pnlCalc === null ? "—" : pnlCalc.toFixed(2)} readOnly disabled style={{ ...inp, opacity:0.7 }}/></div>
-{numField("mfe", "MFE (R)", "3")}
-{numField("mae", "MAE (R)", "-0.5")}
-{heading("Trade journey")}
-{numField("entry_price", L("Precio de entrada"), "1.09120")}
-{numField("exit_price", L("Precio de salida"), "1.09440")}
-<div><label style={lbl}>{L("Hora de salida")}</label><input type="time" value={f.exit_time || ""} onChange={set("exit_time")} disabled={noEntry} style={inp}/></div>
-{[["sl","Modificaciones del SL","+ Modificación del SL"],["partial","Salidas parciales","+ Salida parcial"]].map(([type, title, add]) => <div key={type} style={{ gridColumn:"1 / -1" }}>
-  {(f.journey || []).some(e => e.type === type) && <label style={lbl}>{title}</label>}
-  {(f.journey || []).filter(e => e.type === type).map(e => { const upd = (k, v) => setF(p => ({ ...p, journey:p.journey.map(x => x.id === e.id ? { ...x, [k]:v } : x) }));
-    return <div key={e.id} style={{ display:"flex", gap:6, marginBottom:6, alignItems:"center" }}>
-      <input type="time" aria-label="Hora" value={e.time || ""} onChange={ev => upd("time", ev.target.value)} style={{ ...inp, flex:"1 1 0" }}/>
-      <input aria-label={type === "sl" ? "Nuevo SL" : "Precio"} placeholder={type === "sl" ? "Nuevo SL" : "Precio"} value={e.price ?? ""} onChange={ev => upd("price", ev.target.value)} style={{ ...inp, flex:"1 1 0" }}/>
-      {type === "partial" && <input aria-label="% cerrado" placeholder="% cerrado" value={e.pct ?? ""} onChange={ev => upd("pct", ev.target.value)} style={{ ...inp, flex:"1 1 0" }}/>}
-      <button type="button" aria-label="Eliminar evento" onClick={() => setF(p => ({ ...p, journey:p.journey.filter(x => x.id !== e.id) }))} style={{ background:"none", border:"none", color:G.textSec, cursor:"pointer", fontSize:14 }}>✕</button>
-    </div>; })}
-  {!noEntry && <button type="button" onClick={() => setF(p => ({ ...p, journey:[...(p.journey || []), { id:`${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, type, time:"", price:"", pct:"" }] }))} style={{ background:"none", border:"none", color:G.blue, cursor:"pointer", fontSize:11, padding:"2px 0" }}>{add}</button>}
-</div>)}
-{heading(T("Setup y ejecución"))}
-<div><label style={lbl}>{T("Setup")}</label><select value={f.setup} onChange={set("setup")} style={inp}>{SETUPS.map(s=><option key={s}>{s}</option>)}</select></div>
-<div><label style={lbl}>{T("Modelo de ejecución")}{star}</label><input value={f.modelo} onChange={set("modelo")} style={{...inp,...bad("modelo")}}/></div>
-{btValidezField}
-{confField}
-{ejecField}
-</>;
-return (
+  function submit(){if(!f.date||!f.pair||f.capital===""||f.rr==="")return;const capital=parseFloat(f.capital),rr=parseFloat(f.rr);if(isNaN(capital)||isNaN(rr))return;const pnl=parseFloat((rr*capital).toFixed(2));onSave({...f,capital,rr,pnl,mercado:detectMercado(f.pair),id:f.id||Date.now()});}
+  return (
     <div className="fade-up" style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:20, marginBottom:18 }}>
-      {(dr.restored || dr.pending) && <div role="status" style={{ background:G.yellowDim, color:G.yellow, borderRadius:10, padding:"10px 14px", fontSize:11, marginBottom:12, display:"flex", flexWrap:"wrap", gap:10, alignItems:"center" }}>
-        <span style={{ flex:"1 1 220px" }}>{dr.pending ? T("Hay un borrador, pero este registro cambió después de guardarlo.") : T("Borrador sin guardar recuperado.")}</span>
-        {dr.pending && <button onClick={dr.keep} style={{ background:"none", border:"none", color:G.yellow, cursor:"pointer", fontSize:11, textDecoration:"underline" }}>{T("Restaurar borrador")}</button>}
-        <button onClick={() => { if (window.confirm(T("¿Descartar el borrador?"))) dr.discard(); }} style={{ background:"none", border:"none", color:G.yellow, cursor:"pointer", fontSize:11, textDecoration:"underline" }}>{T("Descartar borrador")}</button>
-      </div>}
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(138px,1fr))", gap:10 }}>
-{backtest ? btFields : <>
         <div><label style={lbl}>{T("Fecha")}</label><input type="date" value={f.date} onChange={set("date")} style={inp}/></div>
         <div><label style={lbl}>{T("Hora")}</label><input type="time" value={f.hora} onChange={set("hora")} style={inp}/></div>
         <div><label style={lbl}>{T("Activo")}</label><input value={f.pair} onChange={e=>setF(p=>({...p,pair:e.target.value.toUpperCase()}))} placeholder="EUR/USD, XAU..." style={inp}/></div>
         <div><label style={lbl}>{T("Sesión")}</label><select value={f.sesion} onChange={set("sesion")} style={inp}>{SESIONES.map(s=><option key={s}>{s}</option>)}</select></div>
         <div><label style={lbl}>{T("Capital ($)")}</label><input value={f.capital} onChange={set("capital")} placeholder="100" style={inp}/></div>
-        <div><label style={lbl}>{T("R:R Obtenido")}</label><input value={f.rr} onChange={set("rr")} placeholder="2.5 o -1" style={inp} disabled={f.ejecutado==="no_entry"}/></div>
+        <div><label style={lbl}>{T("R:R Obtenido")}</label><input value={f.rr} onChange={set("rr")} placeholder="2.5 o -1" style={inp}/></div>
         <div><label style={lbl}>{T("Setup")}</label><select value={f.setup} onChange={set("setup")} style={inp}>{SETUPS.map(s=><option key={s}>{s}</option>)}</select></div>
-        {backtest && <div><label style={lbl}>Modelo de ejecución</label><input value={f.modelo} onChange={set("modelo")} style={inp}/></div>}
-{validezField}
-{confField}
-        {backtest ? <div style={{display:"flex",flexDirection:"column",gap:4}}><label style={lbl}>{T("Ejecutado")}</label><div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:12,paddingTop:6}}><label style={{display:"flex",alignItems:"center",gap:8,fontSize:11,color:f.ejecutado==="yes"?G.accent:G.textSec}}><input type="checkbox" checked={f.ejecutado==="yes"} onChange={()=>setF(p=>({...p,ejecutado:p.ejecutado==="yes"?"no":"yes"}))}/>{f.ejecutado==="no"?T("No"):T("Sí")}</label><label style={{display:"flex",alignItems:"center",gap:8,fontSize:11,color:f.ejecutado==="no_entry"?G.textPrimary:G.textSec}}><input type="checkbox" checked={f.ejecutado==="no_entry"} onChange={()=>setF(p=>({...p,ejecutado:p.ejecutado==="no_entry"?null:"no_entry",rr:p.ejecutado==="no_entry"?p.rr:""}))}/>No entry</label></div></div>
-        : <div style={{display:"flex",flexDirection:"column",gap:4}}><label style={lbl}>{T("Ejecutado")}</label><div style={{display:"flex",alignItems:"center",gap:8,paddingTop:6}}><input type="checkbox" checked={f.ejecutado} onChange={e=>setF(p=>({...p,ejecutado:e.target.checked}))}/><span style={{fontSize:11,color:f.ejecutado?G.accent:G.textSec}}>{f.ejecutado?T("Sí"):T("No")}</span></div></div>}
-{dirField}
-        {!backtest && <div><label style={lbl}>{T("Mental State")}</label><select value={f.estado_mental} onChange={set("estado_mental")} style={inp}><option value="">{T("— Sin etiquetar —")}</option><optgroup label={T("▲ Positivo")}>{MENTAL_STATES.filter(m=>m.polarity==="positive").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup><optgroup label={T("▼ Negativo")}>{MENTAL_STATES.filter(m=>m.polarity==="negative").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup></select></div>}
-        {!backtest && <div style={{gridColumn:"span 2"}}><label style={lbl}>{T("Link TradingView")}</label><input value={f.link} onChange={set("link")} placeholder="https://www.tradingview.com/..." style={inp}/></div>}
-      </>}
-</div>
+        <div><label style={lbl}>{T("Validez")} — <span style={{color:G.blue}}>{f.validez}/4</span></label><div style={{display:"flex",gap:5,paddingTop:2}}>{[1,2,3,4].map(n=><button key={n} onClick={()=>setF(p=>({...p,validez:n}))} style={{flex:1,padding:"7px 0",background:n<=f.validez?G.blueDim:G.bg,border:`1px solid ${n<=f.validez?G.blue:G.border}`,borderRadius:5,color:n<=f.validez?G.blue:G.textSec,cursor:"pointer",fontSize:11}}>{n}</button>)}</div></div>
+        <div><label style={lbl}>{T("Confluencias")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{["Candle Bias","Daily Cycle"].map(c=>{const sel=f.confluencias.includes(c);return(<button key={c} onClick={()=>toggleConf(c)} style={{flex:1,padding:"7px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:9,fontFamily:G.fontMono,lineHeight:1.3}}>{c}</button>);})}</div></div>
+        <div style={{display:"flex",flexDirection:"column",gap:4}}><label style={lbl}>{T("Ejecutado")}</label><div style={{display:"flex",alignItems:"center",gap:8,paddingTop:6}}><input type="checkbox" checked={f.ejecutado} onChange={e=>setF(p=>({...p,ejecutado:e.target.checked}))}/><span style={{fontSize:11,color:f.ejecutado?G.accent:G.textSec}}>{f.ejecutado?T("Sí"):T("No")}</span></div></div>
+        <div><label style={lbl}>{T("Dirección")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{[{v:"short",l:"Short"},{v:"long",l:"Long"}].map(d=>{const sel=f.direction===d.v;return(<button key={d.v} onClick={()=>setF(p=>({...p,direction:p.direction===d.v?null:d.v}))} style={{flex:1,padding:"8px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:11,fontFamily:G.fontDisplay,fontWeight:500}}>{T(d.l)}</button>);})}</div></div>
+        <div><label style={lbl}>{T("Mental State")}</label><select value={f.estado_mental} onChange={set("estado_mental")} style={inp}><option value="">{T("— Sin etiquetar —")}</option><optgroup label={T("▲ Positivo")}>{MENTAL_STATES.filter(m=>m.polarity==="positive").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup><optgroup label={T("▼ Negativo")}>{MENTAL_STATES.filter(m=>m.polarity==="negative").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup></select></div>
+        <div style={{gridColumn:"span 2"}}><label style={lbl}>{T("Link TradingView")}</label><input value={f.link} onChange={set("link")} placeholder="https://www.tradingview.com/..." style={inp}/></div>
+      </div>
       <div style={{ display:"flex", gap:10, marginTop:14 }}>
-      {(reqMsg || formError) && <div role="alert" style={{ color:G.red, fontSize:11, marginTop:10 }}>{reqMsg || formError}</div>}
-        <button onClick={submit} disabled={saving} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 }}>{(backtest?initial?.id:initial)?T("Actualizar"):T("Guardar")}</button>
-        <button onClick={cancel} style={{ background:"none", border:`1px solid ${G.border}`, color:G.textSec, borderRadius:7, padding:"10px 16px", cursor:"pointer", fontSize:11 }}>{T("Cancelar")}</button>
+        <button onClick={submit} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 }}>{initial?T("Actualizar"):T("Guardar")}</button>
+        <button onClick={onCancel} style={{ background:"none", border:`1px solid ${G.border}`, color:G.textSec, borderRadius:7, padding:"10px 16px", cursor:"pointer", fontSize:11 }}>{T("Cancelar")}</button>
       </div>
     </div>
   );
@@ -2399,7 +2092,7 @@ function EconomicCalendar() {
   const MESES_EN = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 
   // ── Timezone selector (stored in localStorage) ──────────────────────────
-  const TZ_KEY = "pulsecore_calendar_tz";
+  const TZ_KEY = "doersx_calendar_tz";
 
   const TZ_OPTIONS = [
     // Americas
@@ -2441,7 +2134,6 @@ function EconomicCalendar() {
 
   const [selectedTZ,  setSelectedTZ]  = useState(() => localStorage.getItem(TZ_KEY) || "America/New_York");
   const [showTZPicker, setShowTZPicker] = useState(false);
-  useOverlay(showTZPicker, () => setShowTZPicker(false));
 
   const saveTZ = (tz) => {
     setSelectedTZ(tz);
@@ -2904,7 +2596,7 @@ function exportJSON(trades) {
   const payload = {
     version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
-    app: "PulseCore Trading Journal",
+    app: "DoersX Trading Journal",
     trades: trades.map(t => ({
       ...t,
       hora:          resolveField(t, "hora"),
@@ -2913,7 +2605,7 @@ function exportJSON(trades) {
     })),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  dlBlob(blob, `pulsecore-backup-${yyyymmdd()}.json`);
+  dlBlob(blob, `doersx-backup-${yyyymmdd()}.json`);
 }
 
 function exportCSV(trades) {
@@ -2929,7 +2621,7 @@ function exportCSV(trades) {
   );
   const csv = [headers.join(","), ...rows].join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  dlBlob(blob, `pulsecore-trades-${yyyymmdd()}.csv`);
+  dlBlob(blob, `doersx-trades-${yyyymmdd()}.csv`);
 }
 
 function exportXLSX(trades) {
@@ -2965,7 +2657,7 @@ function exportXLSX(trades) {
   ];
   const zip = buildZip(files);
   const blob = new Blob([zip], { type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-  dlBlob(blob, `pulsecore-trades-${yyyymmdd()}.xlsx`);
+  dlBlob(blob, `doersx-trades-${yyyymmdd()}.xlsx`);
 }
 
 function buildZip(files) {
@@ -3510,7 +3202,7 @@ async function generatePDF(reportContent, reportType, periodLabel) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
   doc.setTextColor(0, 200, 150);
-  doc.text('PULSECORE', margin, 16);
+  doc.text('DOERSX', margin, 16);
   doc.setFontSize(8);
   doc.setTextColor(150, 160, 180);
   doc.setFontSize(13);
@@ -3529,7 +3221,7 @@ async function generatePDF(reportContent, reportType, periodLabel) {
     doc.rect(0, 12, pageW, 0.5, 'F');
     doc.setFontSize(7);
     doc.setTextColor(94, 104, 128);
-    doc.text('PULSECORE JOURNAL', margin, 8);
+    doc.text('DOERSX JOURNAL', margin, 8);
     doc.text(`${periodLabel} · ${typeInfo.label}`, pageW - margin, 8, { align:'right' });
     y = 20;
   };
@@ -3599,11 +3291,11 @@ async function generatePDF(reportContent, reportType, periodLabel) {
     doc.setPage(p);
     doc.setFillColor(7, 8, 12); doc.rect(0, pageH - 10, pageW, 10, 'F');
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(40, 47, 66);
-    doc.text(`PulseCore · ${typeInfo.label} · ${periodLabel}`, margin, pageH - 4);
+    doc.text(`DoersX · ${typeInfo.label} · ${periodLabel}`, margin, pageH - 4);
     doc.text(`Página ${p} de ${totalPages}`, pageW - margin, pageH - 4, { align:'right' });
   }
 
-  const fileName = `pulsecore_${reportType}_${periodLabel.replace(/\s+/g,'_').toLowerCase()}_${new Date().toISOString().slice(0,10)}.pdf`;
+  const fileName = `doersx_${reportType}_${periodLabel.replace(/\s+/g,'_').toLowerCase()}_${new Date().toISOString().slice(0,10)}.pdf`;
   doc.save(fileName);
 }
 
@@ -3685,7 +3377,7 @@ function ScaledPages({ children, pageW, pageH, count }) {
   );
 }
 
-const TR_NAME_KEY = "pulsecore_trackrecord_name";
+const TR_NAME_KEY = "doersx_trackrecord_name";
 
 // ─── Reportes Tab Component ───────────────────────────────────────────────────
 function ReportesTab({ trades, setExportModal, setImportModal, importFeedback, setImportFeedback }) {
@@ -4026,53 +3718,15 @@ export default function App() {
   } = useTrades(TRADES_OPTIONS);
 
   // ── UI state ──────────────────────────────────────────────────────────────
-  // La pestaña activa sale de la URL (ver src/routes.js).
-  const { pathname } = useLocation();
-  const navigate = useNavigate();
-  const tab = parsePath(pathname).tab;
-  // Lee window.location para no depender de un pathname antiguo dentro de efectos.
-  const { search } = useLocation();
-  useOverlayHost();   // coordina Atrás con modales y paneles
-  // Al volver a una sección se abre donde se dejó (si no caducó); tocar la activa va a su inicio.
-  const sectionPath = id => {
-    const p = window.location.pathname + window.location.search;
-    const saved = freshUI(id)?.path;
-    return parsePath(window.location.pathname).tab === id || !saved || parsePath(saved.split("?")[0]).tab !== id ? PATHS[id] : saved;
-  };
-  const setTab = id => { const to = sectionPath(id); if (window.location.pathname + window.location.search !== to) navigate(to); };
-  const [epoch, setEpoch] = useState(0);   // remonta la sección cuando caduca con la app en segundo plano
-  const entered = useRef(null);
-  if (tab && entered.current !== tab) { enterSection(tab); entered.current = tab; }  // descarta el estado caducado antes de montar
-  useEffect(() => { if (pathname === "/") navigate(sectionPath(getLastSection() || "dashboard"), { replace:true }); }, [pathname, navigate]);
-  useEffect(() => {   // abandonar, latido y reanudar
-    if (!tab) return;
-    enterSection(tab); setLastSection(tab);
-    const beat = setInterval(() => touchSection(tab), 30000);
-    const onVis = () => {
-      if (document.visibilityState === "hidden") return leaveSection(tab);
-      if (!freshUI(tab)) { dropUI(tab); navigate(PATHS[tab], { replace:true }); setEpoch(e => e + 1); } // pasaron más de 30 min
-      enterSection(tab);
-    };
-    document.addEventListener("visibilitychange", onVis); window.addEventListener("pagehide", onVis);
-    return () => { clearInterval(beat); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("pagehide", onVis); leaveSection(tab); };
-  }, [tab]);
-  useEffect(() => { if (tab) setUI(tab, { path:pathname + search }); }, [tab, pathname, search]);
-  useEffect(() => {   // scroll de cada pantalla
-    if (!tab) return;
-    let timer;
-    const rec = () => { clearTimeout(timer); timer = setTimeout(() => setUI(tab, s => ({ scroll:{ ...s.scroll, [pathname]:Math.round(window.scrollY) } })), 200); };
-    window.addEventListener("scroll", rec, { passive:true });
-    return () => { clearTimeout(timer); window.removeEventListener("scroll", rec); };
-  }, [tab, pathname]);
-  useEffect(() => restoreScroll(freshUI(tab)?.scroll?.[pathname]), [tab]);
+  const [tab,        setTab]       = useState("dashboard");
   const [tf,         setTf]        = useState("monthly");
   const [tfPeriod,   setTfPeriod]  = useState("");
   const [account,    setAccount]   = useState(() => loadSettings().account || "main");
   const [avatar,     setAvatarState] = useState(loadAvatar);
   const setAvatar = v => { setAvatarState(v); saveAvatar(v); };
   const [profileOpen, setProfileOpen] = useState(false);
-  const [addOpen,    setAddOpen]   = usePersistentState("trades", "addOpen", false);
-  const [editTrade,  setEditTrade] = usePersistentState("trades", "editTrade", null);
+  const [addOpen,    setAddOpen]   = useState(false);
+  const [editTrade,  setEditTrade] = useState(null);
   // Contexto del bridge con xPlannation: solo tiene valor cuando el
   // formulario de Nuevo Trade fue abierto por un "trade:open-form" válido
   // recibido por postMessage. Mientras sea null, todo el flujo de Nuevo
@@ -4119,19 +3773,7 @@ export default function App() {
   const [importFeedback,setImportFeedback]= useState(null); // { ok, msg }
   const [importLoading, setImportLoading] = useState(false);
   const [importMapping, setImportMapping] = useState(null); // { csvHeaders, rows, mapping, saveMapping }
-  const [savedMappings, setSavedMappings] = useState(() => { try { return JSON.parse(localStorage.getItem("pulsecore_col_mappings")||"{}"); } catch{ return {}; } });
-  // Modales de métricas e importación/exportación: Atrás los cierra antes de cambiar de sección.
-  useOverlay(!!setupModal, () => setSetupModal(null));
-  useOverlay(!!confModal, () => setConfModal(null));
-  useOverlay(!!validezModal, () => setValidezModal(null));
-  useOverlay(!!rDistModal, () => setRDistModal(null));
-  useOverlay(!!expTimeModal, () => setExpTimeModal(null));
-  useOverlay(!!profileInfo, () => setProfileInfo(null));
-  useOverlay(execDetails, () => setExecDetails(false));
-  useOverlay(exportModal, () => setExportModal(false));
-  useOverlay(importModal && !importConfirm, () => setImportModal(false));
-  useOverlay(!!importMapping, () => setImportMapping(null));
-  useOverlay(!!importConfirm, () => setImportConfirm(null));
+  const [savedMappings, setSavedMappings] = useState(() => { try { return JSON.parse(localStorage.getItem("doersx_col_mappings")||"{}"); } catch{ return {}; } });
 
   // ── Bridge: recibir "trade:open-form" desde xPlannation ────────────────────
   // Un solo listener por vida del componente App (deps: [] — nunca se vuelve
@@ -4195,14 +3837,12 @@ export default function App() {
     if (!addOpen && bridgeContext) setBridgeContext(null);
   }, [addOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const wideNav = useWideNav();
   const TABS = [
     {id:"dashboard", label:T("Overview")},
     {id:"trades",    label:T("Trades")},
     {id:"analisis",  label:T("Stats")},
     {id:"analytics", label:T("Analytics")},
     {id:"reportes",  label:T("Reportes")},
-    {id:"backtesting", label:"Backtesting"},
   ];
   // Mock accounts — trades are not tagged by account yet, so this is UI-only.
   const ACCOUNTS = [
@@ -4216,10 +3856,7 @@ export default function App() {
   // IMPORTANTE: no depende de `trades` directamente para evitar re-fetch loop.
   // Solo se recalcula cuando cambia tf/analTf o cuando trades pasa de vacío a poblado.
   const tradesLoadedRef = useRef(false);
-  const skipTfResetRef = useRef(false);
-  function pickPeriod(t, id) { if (t !== tf) skipTfResetRef.current = true; setTf(t); setTfPeriod(id); }
   useEffect(() => {
-    if (skipTfResetRef.current) { skipTfResetRef.current = false; return; }
     if (!trades.length && tradesLoadedRef.current) return; // ya inicializado, no resetear
     if (trades.length) tradesLoadedRef.current = true;
     const opts = buildPeriodOptions(tf, trades);
@@ -4306,22 +3943,20 @@ export default function App() {
   async function addTrade(t) {
     setOpError(null);
     const { data, error: err } = await addTradeAsync(t);
-    if (err) { setOpError(err); return false; } // INSERT falló: NO se envía trade:saved, formulario sigue abierto — comportamiento actual intacto, y sin toast de éxito
+    if (err) { setOpError(err); return; } // INSERT falló: NO se envía trade:saved, formulario sigue abierto — comportamiento actual intacto, y sin toast de éxito
     setAddOpen(false);
     if (bridgeContext) {
       sendTradeSaved(data);
       setBridgeContext(null);
     }
     showToast(T("Trade registrado correctamente"));
-    return true;
   }
 
   async function updateTrade(t) {
     setOpError(null);
     const { error: err } = await updateTradeAsync(t.id, t);
-    if (err) { setOpError(err); return false; }
-    setEditTrade(null);
-    return true;
+    if (err) setOpError(err);
+    else setEditTrade(null);
   }
 
   async function deleteTrade(id) {
@@ -4366,24 +4001,6 @@ export default function App() {
     );
   }
 
-  const sectionNav = (
-          <nav className="tabs-scroll" aria-label="Secciones" style={{ background:G.surface, borderRadius:999, padding:4, gap:2, maxWidth:"100%" }}>
-            {TABS.map(t => {
-              const on = tab === t.id;
-              return (
-                <button key={t.id} onClick={() => setTab(t.id)} aria-current={on ? "page" : undefined}
-                  style={{
-                    background:on ? G.surfaceHov : "transparent", border:"none", borderRadius:999,
-                    color:on ? G.textPrimary : G.textMuted, padding:wideNav ? "7px 12px" : "9px 18px", cursor:"pointer", fontSize:13,
-                    fontFamily:G.fontUI, fontWeight:on ? 500 : 400, whiteSpace:"nowrap", transition:"all 0.18s",
-                  }}>
-                  {t.label}
-                </button>
-              );
-            })}
-          </nav>
-  );
-
   return (
     <SettingsCtx.Provider value={{ theme, lang, setTheme, setLang, T }}>
     <div style={{ minHeight:"100vh", background:theme==="light"?G.bg:`radial-gradient(900px 420px at 50% 100%, rgba(40,36,96,0.28), transparent 70%), ${G.bg}`, backgroundAttachment:"fixed", transition:"background 0.3s" }}>
@@ -4409,16 +4026,13 @@ export default function App() {
       {/* ── TOP BAR: DoersX · Account · Profile ── */}
       <header style={{ position:"sticky", top:0, zIndex:50, background:`${G.bg}f2`, backdropFilter:"blur(18px)", WebkitBackdropFilter:"blur(18px)", transition:"background 0.3s,border-color 0.3s" }}>
         <div className="px-page" style={{ maxWidth:1380, margin:"0 auto", height:54, display:"flex", alignItems:"center", gap:10 }}>
-          <div style={{ display:"flex", alignItems:"center", gap:9, flex:wideNav ? "0 0 auto" : "1 1 auto", minWidth:0 }}>
-            <div className="blink hide-sm" title={USE_SUPABASE ? "Supabase" : "Demo"} style={{ width:6, height:6, borderRadius:"50%", background:USE_SUPABASE ? G.accent : G.yellow, flexShrink:0 }}/>
+          <div style={{ display:"flex", alignItems:"center", gap:9, flex:"1 1 auto", minWidth:0 }}>
+            <div className="blink" title={USE_SUPABASE ? "Supabase" : "Demo"} style={{ width:6, height:6, borderRadius:"50%", background:USE_SUPABASE ? G.accent : G.yellow, flexShrink:0 }}/>
             <span style={{ fontFamily:G.fontUI, fontWeight:500, fontSize:20, letterSpacing:"-0.04em", color:G.textPrimary, lineHeight:1 }}>Doers<span style={{ color:G.accent }}>X</span></span>
             {syncing && <span className="hide-sm" style={{ fontSize:9, color:G.textSec, fontFamily:G.fontMono }}>{T("↻ guardando…")}</span>}
           </div>
-          {wideNav && <div style={{ flex:1, minWidth:0, display:"flex", justifyContent:"center" }}>{sectionNav}</div>}
-          {(tab === "dashboard" || tab === "analisis") && (
-            <div className="tog-wrap tog-period"><PeriodToggle tf={tf} tfPeriod={tfPeriod} trades={trades} onPick={pickPeriod}/></div>
-          )}
-          <div className="tog-wrap"><Dropdown label={<span style={{ display:"inline-flex", alignItems:"center", gap:5 }}>{T("Account")}<span style={{ width:7, height:7, borderRadius:"50%", background:account==="demo"?G.yellow:G.accent }}/></span>} value={account} options={ACCOUNTS} onChange={changeAccount} align="right" minWidth={150}/></div>
+          <Dropdown label={T("Account")} value={account} options={ACCOUNTS} onChange={changeAccount} align="right" minWidth={150}
+            icon={<span style={{ width:7, height:7, borderRadius:"50%", background:account==="demo"?G.yellow:G.accent, display:"block" }}/>}/>
           <button onClick={() => setProfileOpen(true)} aria-label={T("Perfil")} title={T("Perfil")}
             style={{ background:"none", border:"none", padding:0, cursor:"pointer", borderRadius:"50%", flexShrink:0, display:"flex" }}>
             <Avatar src={avatar} size={36} ring={profileOpen}/>
@@ -4428,34 +4042,41 @@ export default function App() {
 
       {profileOpen && <ProfileDrawer onClose={() => setProfileOpen(false)} avatar={avatar} setAvatar={setAvatar}/>}
 
-      {/* ── Sticky sub-bar: navigation + period ── */}
-      {!wideNav && <div data-subbar style={{ position:"sticky", top:54, zIndex:40, background:`${G.bg}f2`, backdropFilter:"blur(18px)", WebkitBackdropFilter:"blur(18px)" }}>
-        <div className="px-page subbar-in" style={{ maxWidth:1380, margin:"0 auto" }}>
-          {sectionNav}
-        </div>
-      </div>}
+      {/* ── Period + navigation ── */}
+      <div className="px-page" style={{ maxWidth:1380, margin:"0 auto" }}>
+        {(tab === "dashboard" || tab === "analisis") && (
+          <PeriodBar tf={tf} setTf={setTf} tfPeriod={tfPeriod} setTfPeriod={setTfPeriod} trades={trades} count={filteredTrades.length}/>
+        )}
+        <nav className="tabs-scroll" aria-label="Secciones" style={{ marginTop:14, background:G.surface, borderRadius:999, padding:4, gap:2, width:"fit-content", maxWidth:"100%" }}>
+          {TABS.map(t => {
+            const on = tab === t.id;
+            return (
+              <button key={t.id} onClick={() => setTab(t.id)} aria-current={on ? "page" : undefined}
+                style={{
+                  background:on ? G.surfaceHov : "transparent", border:"none", borderRadius:999,
+                  color:on ? G.textPrimary : G.textMuted, padding:"9px 18px", cursor:"pointer", fontSize:13,
+                  fontFamily:G.fontUI, fontWeight:on ? 500 : 400, whiteSpace:"nowrap", transition:"all 0.18s",
+                }}>
+                {t.label}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
 
-      <main key={epoch} className="page-pad" style={{ maxWidth:1380, margin:"0 auto" }}>
-        {!tab && pathname !== "/" && <div style={{ textAlign:"center", padding:"56px 20px" }}>
-          <p style={{ color:G.textSec, fontSize:13, marginBottom:14 }}>Esta página no existe.</p>
-          <button onClick={() => setTab("dashboard")} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontSize:12 }}>Ir a Overview</button>
-        </div>}
+      <main className="page-pad" style={{ maxWidth:1380, margin:"0 auto" }}>
 
         {/* ══════════ DASHBOARD ════════════════════════════════════════════ */}
-        {(tab === "dashboard" || tab === "analisis") && <PeriodCount count={filteredTrades.length}/>}
         {tab === "dashboard" && (
           <div className="fade-up">
             {/* Headline stats */}
             <div className="hero-grid" style={{ marginBottom:10 }}>
               <HeroStat label={T("Win Rate")} value={stats.winRate} unit="%"
-                col={parseFloat(stats.winRate) >= 50 ? G.accent : G.red} tint={parseFloat(stats.winRate) >= 50 ? G.accent : G.red}
+                col={parseFloat(stats.winRate) >= 50 ? G.accent : G.red}
                 ring={<SegRing size={76} segments={[{n:stats.wins,color:G.accent},{n:stats.bes,color:G.surfaceHov},{n:stats.losses,color:G.red}]} center={stats.total} centerSub="trades"/>}
                 sub={<><span style={{ color:G.accent }}>{stats.wins}W</span><span style={{ color:G.textMuted }}>·</span><span style={{ color:G.red }}>{stats.losses}L</span><span style={{ color:G.textMuted }}>·</span><span>{stats.bes}BE</span></>}/>
               <HeroStat label={T("Profit")}
-                value={stats.execCount < 4 ? "—" : Math.abs(stats.totalPnl) >= 1000 ? fmtNum1(stats.totalPnl) : `${stats.totalPnl<0?"-":""}${fmtNum1(stats.totalPnl)}`}
-                prefix={stats.execCount >= 4 && Math.abs(stats.totalPnl) >= 1000 ? (stats.totalPnl<0?"-$":"$") : undefined}
-                unit={stats.execCount >= 4 && Math.abs(stats.totalPnl) < 1000 ? "$" : undefined}
-                tint={stats.totalPnl < 0 ? G.red : G.accent}
+                value={stats.execCount >= 4 ? fmtNum1(stats.totalPnl) : "—"} unit={stats.execCount >= 4 ? "$" : undefined}
                 col={stats.execCount >= 4 ? (stats.totalPnl<0?G.red:G.textPrimary) : G.textMuted}
                 sub={stats.execCount >= 4
                   ? <span style={{ color:pColor(parseFloat(stats.totalR)), background:parseFloat(stats.totalR)<0?G.redDim:G.accentDim, borderRadius:999, padding:"2px 10px", fontWeight:500 }}>{fmtR1(stats.totalR)}</span>
@@ -4574,7 +4195,7 @@ export default function App() {
                   <button onClick={goToNext} disabled={isCurrentMonth} style={{ background:G.surfaceAlt, border:`1px solid ${G.border}`, color:isCurrentMonth?G.textMuted:G.textSec, borderRadius:6, width:26, height:26, cursor:isCurrentMonth?"default":"pointer", fontSize:13, display:"flex", alignItems:"center", justifyContent:"center", opacity:isCurrentMonth?0.35:1 }}>›</button>
                 </div>
                 {archivedCount > 0 && (
-                  <button onClick={() => { setTf("annual"); setTab("analisis"); }}
+                  <button onClick={() => { setTf("alltime"); setTab("analisis"); }}
                     style={{ background:`${G.blue}18`, border:`1px solid ${G.blue}44`, color:G.blue, borderRadius:6, padding:"4px 11px", cursor:"pointer", fontSize:9, fontFamily:G.fontMono, display:"flex", alignItems:"center", gap:5 }}>
                     Meses anteriores →
                   </button>
@@ -4584,7 +4205,7 @@ export default function App() {
               {!thisMonthTrades.length && (
                 <div style={{ textAlign:"center", padding:"28px 0", color:G.textMuted, fontSize:12 }}>
                   {T("Sin trades en")} {monthLabel}.{" "}
-                  {archivedCount > 0 && <button onClick={() => { setTf("annual"); setTab("analisis"); }} style={{ background:"none", border:"none", color:G.blue, cursor:"pointer", fontSize:12, textDecoration:"underline" }}>
+                  {archivedCount > 0 && <button onClick={() => { setTf("alltime"); setTab("analisis"); }} style={{ background:"none", border:"none", color:G.blue, cursor:"pointer", fontSize:12, textDecoration:"underline" }}>
                     {T("Ver meses anteriores en More Stats")}
                   </button>}
                 </div>
@@ -5571,7 +5192,6 @@ export default function App() {
         )}
 
         {/* ══════════ REPORTES ═════════════════════════════════════════════ */}
-        {tab === "backtesting" && <Backtesting G={G} lang={lang} TradeForm={TradeForm} Avatar={Avatar} avatar={avatar}/>}
         {tab === "reportes" && <ReportesTab trades={trades} setExportModal={setExportModal} setImportModal={setImportModal} importFeedback={importFeedback} setImportFeedback={setImportFeedback}/>}
 
       </main>
@@ -5952,7 +5572,7 @@ export default function App() {
                     const key = importMapping.csvHeaders.join(",");
                     const updated = { ...savedMappings, [key]: importMapping.mapping };
                     setSavedMappings(updated);
-                    try { localStorage.setItem("pulsecore_col_mappings", JSON.stringify(updated)); } catch {}
+                    try { localStorage.setItem("doersx_col_mappings", JSON.stringify(updated)); } catch {}
                   }
                   const mapped = applyMapping(importMapping.rows, importMapping.mapping);
                   setImportMapping(null);
