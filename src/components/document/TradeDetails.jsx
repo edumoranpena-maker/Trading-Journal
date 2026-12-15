@@ -64,7 +64,7 @@ const css = G => `
   .td-time>span+span::before{content:"· "}
 }`;
 
-export default function TradeDetails({ G, lang, trade: t, number }) {
+export default function TradeDetails({ G, lang, trade: t, number, initialCapital }) {
   const L = (es, en) => lang === "en" ? en : es;
   const tone = v => v > 0 ? G.accent : v < 0 ? G.red : G.textPrimary;
   const strong = { fontFamily:G.fontDisplay, fontWeight:700, lineHeight:1.2 };
@@ -77,6 +77,9 @@ export default function TradeDetails({ G, lang, trade: t, number }) {
     .replace(/[a-z]/, c => c.toUpperCase()).replace(/\./g, "");
   const hasR = num(t.rr), a = mins(t.hora);
   const exec = { yes:L("Sí","Yes"), no:"No", no_entry:"No entry" }[t.ejecutado] || "—";
+  // % de riesgo sobre el capital inicial de la sesión; sin capital definido no se calcula.
+  const pct = num(t.capital) && Number(initialCapital) > 0 ? Number(t.capital) / Number(initialCapital) * 100 : null;
+  const pctText = pct === null ? null : pct > 0 && pct < 0.01 ? "<0.01%" : `${pct.toLocaleString("en-US", { maximumFractionDigits:2 })}%`;
   const confluences = (t.confluencias || []).join(", ");
 
   // Eventos reales, en orden cronológico (una hora anterior a la entrada es del día siguiente).
@@ -112,7 +115,7 @@ export default function TradeDetails({ G, lang, trade: t, number }) {
 
     <section aria-label={L("Resumen","Summary")}><div className="td-metrics">
       <div>{label("wallet", "P&L")}<div className="num" style={{ ...strong, fontSize:26, color:num(t.pnl) ? tone(Number(t.pnl)) : G.textSec, opacity:t.ejecutado === "no" ? 0.5 : 1 }}>{num(t.pnl) ? `${t.pnl > 0 ? "+" : t.pnl < 0 ? "-" : ""}${money(t.pnl)}` : "—"}</div></div>
-      <div>{label("shield", L("Riesgo","Risk"))}<div className="num" style={{ ...strong, fontSize:18 }}>{num(t.capital) ? money(t.capital) : "—"}</div></div>
+      <div>{label("shield", L("Riesgo","Risk"))}<div className="num" style={{ ...strong, fontSize:18 }}>{num(t.capital) ? money(t.capital) : "—"}{pctText && <span style={{ fontSize:13, fontWeight:400, color:G.textSec }}> ({pctText})</span>}</div></div>
       <div>{label("check", L("Ejecutado","Executed"))}<div style={{ ...strong, fontSize:18 }}>{exec}</div></div>
       <div>{label("star", L("Validez","Validity"))}<ValidityStars G={G} lang={lang} value={t.validez}/>
         {num(t.validez) && <div style={{ fontSize:11, color:G.textSec, marginTop:6 }}>{isValidModel(t.validez) ? L("Modelo válido","Valid model") : L("Modelo no válido","Invalid model")}</div>}</div>

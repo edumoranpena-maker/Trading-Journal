@@ -9,6 +9,7 @@ import ThreadComposer, { extOf, sizeOf } from "./ThreadComposer";
 import { openAndFocus, useComposerBack } from "./composerBack";
 import { useAttachments, AttachButtons, DropHint } from "./useAttachments";
 import ThreadAttachments from "./ThreadAttachments";
+import { previewKind } from "./FilePreview";
 
 // Menú ⋮ de cada publicación (Editar / Eliminar).
 function PostMenu({ G, lang, onEdit, onDelete }) {
@@ -26,13 +27,19 @@ function PostMenu({ G, lang, onEdit, onDelete }) {
   </div>;
 }
 
+// Documentos publicados que se pueden ver a pantalla completa (el resto conserva Abrir / Descargar).
+const canPreview = m => m.type === "file" && !!m.url && !!previewKind(m.file_name, m.mime_type, m.size_bytes);
+
 // Publicación inicial (variant "initial": avatar + nombre) o update (variant "update": una línea de metadatos). Sin fondos.
-function FileRow({ G, lang, m }) {
+function FileRow({ G, lang, m, onPreview }) {
   const link = { fontSize:12, color:G.blue, textDecoration:"none", padding:"4px 2px" };
   return <div style={{ display:"flex", alignItems:"center", gap:10, border:`1px solid ${G.border}`, borderRadius:10, padding:"8px 10px", marginTop:10 }}>
+    <div role={onPreview ? "button" : undefined} tabIndex={onPreview ? 0 : undefined} onClick={onPreview} onKeyDown={e => { if (onPreview && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onPreview(); } }}
+      aria-label={onPreview ? `${lang === "en" ? "Preview" : "Previsualizar"} ${m.file_name}` : undefined} style={{ flex:1, minWidth:0, display:"flex", alignItems:"center", gap:10, cursor:onPreview ? "zoom-in" : "default" }}>
     <span aria-hidden="true" style={{ fontSize:10, fontWeight:700, color:G.textSec, border:`1px solid ${G.border}`, borderRadius:6, padding:"5px 6px" }}>{extOf(m.file_name)}</span>
     <div style={{ flex:1, minWidth:0 }}><div style={{ fontSize:13, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{m.file_name}</div>
       <div style={{ fontSize:11, color:G.textMuted }}>{[m.mime_type, m.size_bytes && sizeOf(m.size_bytes)].filter(Boolean).join(" · ")}</div></div>
+    </div>
     {!m.pending && <><a href={m.url} target="_blank" rel="noopener noreferrer" style={link}>{lang === "en" ? "Open" : "Abrir"}</a>
       <a href={`${m.url}?download=${encodeURIComponent(m.file_name)}`} style={link}>{lang === "en" ? "Download" : "Descargar"}</a></>}
   </div>;
@@ -47,7 +54,8 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
     if (m.type === "image" && last?.type === "image") last.items.push({ m, n }); else out.push({ type:m.type, items:[{ m, n }] });
     return out;
   }, []);
-  const when = new Date(entry.created_at).toLocaleString(lang === "en" ? "en-US" : "es-ES", { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }).toUpperCase();
+  const when = new Date(entry.created_at).toLocaleString(lang === "en" ? "en-US" : "es-ES", { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit", hourCycle:"h23" })
+    .replace(/\./g, "").replace(/[a-z]{3,}/i, m => m[0].toUpperCase() + m.slice(1).toLowerCase());   // 12 Dic 2026, 20:47
   const edited = entry.edited_at ? L("Editado", "Edited") : null;
   const Av = author.Avatar;
   const editRef = useRef(null), editBox = useRef(null);
@@ -111,7 +119,7 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
         : <div key={items[0].m.id} style={{ display:"grid", gridTemplateColumns:count === 1 ? "1fr" : "1fr 1fr", gap:6, marginTop:12 }}>{items.map(({ m, n }, k) =>
             <button key={m.id} type="button" onClick={() => onOpen("media", n)} aria-label={m.file_name || "Imagen"} style={{ padding:0, border:"none", background:G.surfaceHov, borderRadius:12, overflow:"hidden", cursor:"zoom-in", gridColumn:odd && k === count - 1 ? "1 / -1" : undefined }}>
               <img src={m.url} alt={m.file_name || ""} loading="lazy" style={{ width:"100%", height:count === 1 ? "auto" : 150, maxHeight:count === 1 ? 340 : 150, objectFit:"cover", display:"block" }}/></button>)}</div>; })}
-    {!(editing && canFiles) && entry.media.filter(m => m.type === "file").map(m => <FileRow key={m.id} G={G} lang={lang} m={m}/>)}
+    {!(editing && canFiles) && entry.media.filter(m => m.type === "file").map(m => <FileRow key={m.id} G={G} lang={lang} m={m} onPreview={canPreview(m) ? () => onOpen("file", entry.media.filter(canPreview).indexOf(m)) : undefined}/>)}
     {previews.length > 0 && <div style={{ display:"flex", gap:10, overflowX:"auto", marginTop:12, paddingBottom:4 }}>{previews.map(p => <LinkPreviewCard key={p.url} G={G} preview={p} onExpand={() => onOpen("link", previews.indexOf(p))}/>)}</div>}
     </div>
     {confirmEl}
@@ -136,13 +144,13 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
   // Galería global: publicación inicial primero y después los updates, en el orden en que aparecen; se saltan los que no tienen multimedia.
   const gallery = { items:[], groups:[], at:{} };
   entries.forEach(({ id, e }) => {
-    const visual = e.media.filter(m => m.type === "image" || m.type === "video"), links = previewMap[id] || [];
-    if (!(visual.length || links.length)) return;   // publicaciones sin multimedia: se saltan
-    gallery.at[id] = { start:gallery.items.length, visual:visual.length };
-    gallery.items.push(...visual.map(m => ({ type:m.type, url:m.url, name:m.file_name })), ...links.map(p => ({ type:"link", preview:p })));
-    gallery.groups.push({ id, start:gallery.at[id].start, count:visual.length + links.length, text:e.content });
+    const visual = e.media.filter(m => m.type === "image" || m.type === "video"), docs = e.media.filter(canPreview), links = previewMap[id] || [];
+    if (!(visual.length || docs.length || links.length)) return;   // publicaciones sin multimedia: se saltan
+    gallery.at[id] = { start:gallery.items.length, visual:visual.length, docs:docs.length };
+    gallery.items.push(...visual.map(m => ({ type:m.type, url:m.url, name:m.file_name })), ...docs.map(m => ({ type:"file", url:m.url, name:m.file_name, mime:m.mime_type, size:m.size_bytes })), ...links.map(p => ({ type:"link", preview:p })));
+    gallery.groups.push({ id, start:gallery.at[id].start, count:visual.length + docs.length + links.length, text:e.content });
   });
-  const openViewer = (id, type, n) => { const a = gallery.at[id]; if (a) setViewer(a.start + (type === "media" ? n : a.visual + n)); };
+  const openViewer = (id, type, n) => { const a = gallery.at[id]; if (a) setViewer(a.start + (type === "media" ? n : type === "file" ? a.visual + n : a.visual + a.docs + n)); };
   const load = useCallback(async () => { setError(null); const { data, error } = await fetchThread(tradeId); if (error) setError(error); else setThread(data); }, [tradeId]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { cleanPendingFiles(); }, []);

@@ -4,6 +4,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useOverlay } from "../../lib/overlays";
 import { extOf, sizeOf } from "./ThreadComposer";
+import FilePreview from "./FilePreview";
 
 const LONG_PRESS = 350, TOUCH_SLOP = 8, MOUSE_SLOP = 5;
 // Mueve `id` a la posición de `over`; los documentos conservan su sitio.
@@ -112,14 +113,11 @@ function AttachmentPreview({ G, lang, files, index, onIndex, onClose }) {
   const card = !item || item.kind === "file" || broken[item.id];
   return createPortal(
     <div data-composer role="dialog" aria-modal="true" aria-label={L("Previsualización de adjuntos", "Attachment preview")}
-      onPointerDown={e => { const t = e.target, controls = t.tagName === "VIDEO" && e.clientY > t.getBoundingClientRect().bottom - 80; start.current = controls || t.closest("button") ? null : { x:e.clientX, y:e.clientY }; }}
+      onPointerDown={e => { const t = e.target, controls = t.tagName === "VIDEO" && e.clientY > t.getBoundingClientRect().bottom - 80; start.current = controls || t.closest("button,audio,a") ? null : { x:e.clientX, y:e.clientY }; }}
       onPointerUp={e => { const s = start.current; start.current = null; if (!s) return; const dx = e.clientX - s.x; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(e.clientY - s.y)) go(dx < 0 ? 1 : -1); }}
       style={{ position:"fixed", inset:0, zIndex:9800, background:"#000", color:"#fff", display:"flex", alignItems:"center", justifyContent:"center", touchAction:"pan-y", fontFamily:G.fontUI }}>
       {item && (card
-        ? <div style={{ textAlign:"center", padding:24, maxWidth:"100%" }}>
-            <span style={{ display:"inline-block", fontSize:18, fontWeight:700, border:"1px solid rgba(255,255,255,0.35)", borderRadius:12, padding:"22px 18px", marginBottom:16 }}>{extOf(item.file.name)}</span>
-            <p style={{ fontSize:14, overflowWrap:"anywhere" }}>{item.file.name}</p>
-            <p style={{ fontSize:12, opacity:0.65, marginTop:6 }}>{sizeOf(item.file.size)} · {L("Sin previsualización disponible", "No preview available")}</p></div>
+        ? <FilePreview key={item.id} G={G} lang={lang} name={item.file.name} mime={broken[item.id] ? "application/octet-stream" : item.file.type} size={item.file.size} file={item.kind === "file" ? item.file : null} url={item.kind === "file" ? item.url : null}/>
         : item.kind === "image"
           ? <img key={item.id} src={item.url} alt={item.file.name} draggable={false} onError={() => setBroken(b => ({ ...b, [item.id]:true }))} style={media}/>
           : <video key={item.id} src={item.url} controls playsInline preload="metadata" onError={() => setBroken(b => ({ ...b, [item.id]:true }))} style={media}/>)}

@@ -4,6 +4,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useOverlay } from "../../lib/overlays";
 import { LinkPane, LinkifiedText } from "../../lib/linkPreview";
+import FilePreview from "./FilePreview";
 
 const SWIPE_RATIO = 1.4, LOCK_PX = 8, SWIPE_MIN = 50, MAX_ZOOM = 5, DOUBLE_TAP_MS = 280, DOUBLE_ZOOM = 2.5;
 const HIDE_MS = 10000, DESC_LEN = 120, SLIDE_MS = 220, EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
@@ -68,7 +69,7 @@ export default function ThreadViewer({ G, lang, items, groups, start, onClose })
     el.addEventListener("wheel", w, { passive:false }); return () => el.removeEventListener("wheel", w);
   }, [items]);
 
-  const ignore = e => { const t = e.target; if (t.closest?.("a,button,iframe,[data-nogesture]")) return true; if (t.tagName === "VIDEO") { const r = t.getBoundingClientRect(); return e.clientY > r.bottom - 64; } return false; };
+  const ignore = e => { const t = e.target; if (t.closest?.("a,button,iframe,audio,[data-nogesture]")) return true; if (t.tagName === "VIDEO") { const r = t.getBoundingClientRect(); return e.clientY > r.bottom - 64; } return false; };
   const onDown = e => {
     if (ignore(e)) return;
     if (!(e.target.tagName === "VIDEO")) { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* sin captura */ } }
@@ -108,6 +109,7 @@ export default function ThreadViewer({ G, lang, items, groups, start, onClose })
       {it.type === "image" && <img ref={current ? imgRef : null} src={it.url} alt={it.name || ""} draggable={false} style={{ maxWidth:"100%", maxHeight:"100%", objectFit:"contain", userSelect:"none", WebkitUserDrag:"none",
         transform:current ? `translate(${z.x}px, ${z.y}px) scale(${z.s})` : "none", transition:current && z.anim ? "transform .22s ease" : "none", cursor:current && z.s > 1.05 ? "grab" : "default" }}/>}
       {it.type === "video" && <video data-i={i} src={it.url} controls={current} playsInline preload="metadata" style={{ maxWidth:"100%", maxHeight:"100%" }}/>}
+      {it.type === "file" && (current ? <FilePreview G={G} lang={lang} name={it.name} mime={it.mime} size={it.size} url={it.url}/> : <span style={{ color:"#fff", fontSize:13, padding:24, overflowWrap:"anywhere" }}>{it.name}</span>)}
       {it.type === "link" && <div style={{ width:"min(92vw, 560px)", maxHeight:"84vh", overflowY:"auto", background:G.surface, border:`1px solid ${G.border}`, borderRadius:22 }}><LinkPane G={G} lang={lang} preview={current ? it.preview : { ...it.preview, embed:null }}/></div>}
     </div>;
   };
@@ -118,7 +120,7 @@ export default function ThreadViewer({ G, lang, items, groups, start, onClose })
 
   return <div role="dialog" aria-modal="true" aria-label={L("Visor de multimedia", "Media viewer")} style={{ position:"fixed", inset:0, zIndex:2000, background:"rgba(0,0,0,0.96)", overscrollBehavior:"contain" }}>
     <div ref={stage} data-stage onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-      style={{ position:"absolute", inset:0, overflow:"hidden", touchAction:"none", cursor:z.s > 1.05 ? "grab" : "default" }}>
+      style={{ position:"absolute", inset:0, overflow:"hidden", touchAction:cur?.type === "file" ? "pan-y" : "none", cursor:z.s > 1.05 ? "grab" : "default" }}>
       <div data-strip style={{ position:"absolute", inset:0, transform:`translate3d(${dragX}px,0,0)`, transition:anim ? `transform ${SLIDE_MS}ms ${EASE}` : "none" }}>
         {slide(idx - 1, false)}{slide(idx, true)}{slide(idx + 1, false)}
       </div>
