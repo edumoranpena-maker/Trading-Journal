@@ -83,7 +83,7 @@ function TradeView({ G, lang, sessionId, tradeId, initialCapital, tab, onTab, on
   const errorBox = error && <div role="alert" style={{ background:G.redDim, color:G.red, borderRadius:10, padding:14, fontSize:12, marginBottom:10 }}>{error}</div>;
 
   return <TradeDocument G={G} lang={lang} title={title} tab={tab} onTab={id => { setEditing(false); onTab(id); }} onClose={onClose} notice={notice}
-    menu={trade && !editing ? [{ label:L("Editar","Edit"), onClick:() => setEditing(true) }, { label:L("Compartir","Share"), onClick:share }, { label:L("Eliminar","Delete"), onClick:remove, danger:true }] : []}>
+    menu={trade && !editing ? [{ icon:"edit", label:L("Editar","Edit"), onClick:() => setEditing(true) }, { icon:"share", label:L("Compartir","Share"), onClick:share }, { icon:"trash", label:L("Eliminar","Delete"), onClick:remove, danger:true }] : []}>
     {!trades ? (loadError ? <div><div role="alert" style={{ color:G.red, fontSize:12, marginBottom:10 }}>{loadError}</div>{retry}</div> : message(L("Cargando trade…","Loading trade…")))
       : !trade ? message(L("Trade no encontrado. Usa la flecha para volver al Journal.","Trade not found. Use the arrow to return to the Journal."))
       : editing ? <div>{errorBox}<TradeForm backtest draftId={`bt:${sessionId}:${tradeId}`} saving={busy} onSave={save} onCancel={() => { setEditing(false); setError(null); }}

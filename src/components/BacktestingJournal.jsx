@@ -29,7 +29,7 @@ export default function BacktestingJournal({ G, lang, session, TradeForm, onChan
     return true;
   }
 
-  const btn = { background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 };
+  const btn = { flexShrink:0, background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 };
   const errorBox = error && <div role="alert" style={{ background:G.redDim, color:G.red, borderRadius:10, padding:14, fontSize:12, marginBottom:10 }}>{error}</div>;
   const tone = v => v > 0 ? G.accent : v < 0 ? G.red : G.textSec;
 
@@ -41,7 +41,8 @@ export default function BacktestingJournal({ G, lang, session, TradeForm, onChan
     {errorBox}
     {form
       ? <TradeForm key={form.id || "new"} draftId={`bt:${session.id}:new`} backtest saving={busy} initial={form} onSave={save} onCancel={() => { setForm(null); setError(null); }}/>
-      : <div style={{ display:"flex", justifyContent:"flex-end", marginBottom:10 }}>
+      : <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:12, marginBottom:10 }}>
+          <span style={{ fontSize:12, color:G.textSec, minWidth:0 }}>{trades.length === 1 ? L("1 trade registrado en esta sesión","1 trade logged in this session") : L(`${trades.length} trades registrados en esta sesión`,`${trades.length} trades logged in this session`)}</span>
           <button style={btn} onClick={() => setForm({ pair:session.asset, date:session.start_date })}>+ {L("Nuevo Trade","New Trade")}</button>
         </div>}
     <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:24, padding:16, overflowX:"auto" }}>

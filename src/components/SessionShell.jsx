@@ -6,11 +6,9 @@ const PULL_TOUCH = 90;   // px que hay que arrastrar para expandir
 const PULL_WHEEL = 140;  // equivalente con rueda o trackpad
 const SETTLE_MS = 140;   // scroll detenido antes de colapsar
 
-// Altura de la cabecera (54px) + barra de pestañas de PulseX (definidas en App.jsx).
-export const appBarsHeight = () => {
-  const nav = document.querySelector('nav[aria-label="Secciones"]');
-  return 54 + (nav?.parentElement?.parentElement?.offsetHeight || 0);
-};
+// Altura de la cabecera (54px) + barra de pestañas de DoersX (definidas en App.jsx).
+export const WIDE_NAV = "(min-width: 1024px) and (orientation: landscape)";
+export const appBarsHeight = () => 54 + (window.matchMedia(WIDE_NAV).matches ? 0 : document.querySelector("[data-subbar]")?.offsetHeight || 0);
 
 export default function SessionShell({ G, lang, title, details, sections, section, onSection, onBack, memoryKey, suspended, shortLabels = {}, children }) {
   const L = (es, en) => lang === "en" ? en : es;
@@ -43,7 +41,7 @@ export default function SessionShell({ G, lang, title, details, sections, sectio
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
-    const measure = () => setTop(appBarsHeight());
+    const measure = () => requestAnimationFrame(() => setTop(appBarsHeight()));   // tras recolocar la navegación
     measure();
     window.addEventListener("resize", measure);
     // Evita que "tirar hacia abajo" recargue la página en móvil.

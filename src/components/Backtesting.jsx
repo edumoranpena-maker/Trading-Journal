@@ -6,6 +6,7 @@ import SessionShell from "./SessionShell";
 import BacktestingTradeDocument from "./BacktestingTradeDocument";
 import { getDraft, saveDraft, dropDraft } from "../lib/persist";
 import { useOverlay } from "../lib/overlays";
+import MenuIcon from "./MenuIcon";
 import { useLocation, useNavigate } from "react-router";
 import { PATHS, SECTION_SLUGS, parsePath, sessionPath, tradePath } from "../routes";
 
@@ -126,12 +127,12 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
     <dl style={{ display:"grid", gridTemplateColumns:"auto 1fr", gap:"7px 14px", fontSize:12 }}>
       {[[L("Activo","Asset"), s.asset],
         [L("Sistema","System"), `${s.trading_system} (${s.system_version})`],
-        [L("Periodo","Period"), period(s)],
+        [L("Periodo","Period"), period(s), "calendar"],
         // Fase 2: el conteo saldrá de backtesting_trades
         [L("Operaciones","Trades"), s.trades_count ?? 0],
         [L("Creada","Created"), day(s.created_at)],
         [L("Última actividad","Last activity"), day(s.updated_at)],
-      ].flatMap(([k, v]) => [<dt key={k} style={{ color:G.textMuted }}>{k}</dt>, <dd key={k + "v"} className="num" style={{ textAlign:"right", overflowWrap:"anywhere" }}>{v}</dd>])}
+      ].flatMap(([k, v, icon]) => [<dt key={k} style={{ color:G.textMuted, display:"flex", alignItems:"center", gap:5 }}>{icon && <MenuIcon name={icon} size={12}/>}{k}</dt>, <dd key={k + "v"} className="num" style={{ textAlign:"right", overflowWrap:"anywhere" }}>{v}</dd>])}
     </dl>
   );
 
