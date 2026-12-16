@@ -1,6 +1,7 @@
 // Pestaña Thread: publicación inicial + updates (cronológicos) con imágenes, vídeos y previsualización de enlaces.
 import { useState, useEffect, useCallback, useRef } from "react";
-import { fetchThread, updatePost, deletePost, editPostFiles, cleanPendingFiles } from "../../services/backtestingThreadService";
+import { updatePost, deletePost, editPostFiles, cleanPendingFiles } from "../../services/backtestingThreadService";
+import { threadsRes, useResource } from "../../lib/backtestingStore";
 import { useOutbox, enqueue, retry, discard, uuid } from "../../lib/threadOutbox";
 import { LinkifiedText, LinkPreviewCard, LinkExpandModal, usePreviewMap } from "../../lib/linkPreview";
 import ThreadViewer from "./ThreadViewer";
@@ -142,7 +143,10 @@ function Post({ G, lang, variant, entry, author, previews, op, onOpen, onEdit, o
 
 export default function ThreadTab({ G, lang, tradeId, author }) {
   const L = (es, en) => lang === "en" ? en : es;
-  const [thread, setThread] = useState(undefined), [error, setError] = useState(null);
+  // El thread vive en lib/backtestingStore (cache-first): reabrir el trade no vuelve a pedirlo. undefined = sin cargar, null = sin publicaciones.
+  const entry = useResource(threadsRes, tradeId), thread = entry.data;
+  const setThread = useCallback(v => threadsRes.setData(tradeId, v), [tradeId]);
+  const [localError, setError] = useState(null), error = localError || entry.error;
   const [adding, setAdding] = useState(false), [viewer, setViewer] = useState(null), [expanded, setExpanded] = useState(null);
   const composerRef = useRef(null);
   // Publicaciones en curso (cola global): se muestran en su sitio con su propio estado, aunque el Thread se desmonte y vuelva a montarse.
@@ -165,8 +169,7 @@ export default function ThreadTab({ G, lang, tradeId, author }) {
     gallery.groups.push({ id, start:gallery.at[id].start, count:visual.length + docs.length + links.length, text:e.content });
   });
   const openViewer = (id, type, n) => { const a = gallery.at[id]; if (a) setViewer(a.start + (type === "media" ? n : type === "file" ? a.visual + n : a.visual + a.docs + n)); };
-  const load = useCallback(async () => { setError(null); const { data, error } = await fetchThread(tradeId); if (error) setError(error); else setThread(data); }, [tradeId]);
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(() => { setError(null); return threadsRes.load(tradeId, { force:true }); }, [tradeId]);   // recarga explícita (tras publicar, editar o reintentar)
   useEffect(() => { cleanPendingFiles(); }, []);
   const jumped = useRef(false);   // enlace compartido: ir a la publicación una sola vez
   useEffect(() => {

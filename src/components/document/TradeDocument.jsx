@@ -1,17 +1,18 @@
 // Documento de un trade. No sabe de dónde viene: cada origen le pasa título, cierre, acciones y contenido.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { appBarsHeight } from "../SessionShell";
 import { useOverlay } from "../../lib/overlays";
 import MenuIcon from "../MenuIcon";
 
 export const DOC_TABS = [["data","Detalles"],["thread","Thread"],["checklist","Checklist"],["comments","Observaciones"]];
 
-export default function TradeDocument({ G, lang, title, tab, onTab, onClose, menu = [], notice, children }) {
+// `children` son los paneles de las pestañas (cada origen decide cuáles conserva montados); `placeholder` muestra el aviso
+// de «próxima fase» cuando la pestaña activa aún no tiene contenido. El scroll lo gestiona quien lo aloja (lib/viewScroll).
+export default function TradeDocument({ G, lang, title, tab, onTab, onClose, menu = [], notice, placeholder, children }) {
   const L = (es, en) => lang === "en" ? en : es;
   const current = DOC_TABS.some(([id]) => id === tab) ? tab : "data";
   const [menuOpen, setMenuOpen] = useState(false);
   useOverlay(menuOpen, () => setMenuOpen(false));
-  useEffect(() => { window.scrollTo(0, 0); }, []);
   const bare = { background:"none", border:"none", cursor:"pointer", color:G.textSec, fontFamily:G.fontUI, padding:"6px 8px" };
 
   return <div style={{ minHeight:"60vh" }}>
@@ -35,6 +36,7 @@ export default function TradeDocument({ G, lang, title, tab, onTab, onClose, men
       </nav>
     </div>
     {notice && <p role="status" style={{ fontSize:11, color:G.textSec, padding:"8px 0" }}>{notice}</p>}
-    {children || <p style={{ fontSize:12, color:G.textMuted, padding:"20px 0" }}>{DOC_TABS.find(([id]) => id === current)[1]}: {L("disponible en una próxima fase.","coming in a later phase.")}</p>}
+    {children}
+    {placeholder && <p style={{ fontSize:12, color:G.textMuted, padding:"20px 0" }}>{DOC_TABS.find(([id]) => id === current)[1]}: {L("disponible en una próxima fase.","coming in a later phase.")}</p>}
   </div>;
 }

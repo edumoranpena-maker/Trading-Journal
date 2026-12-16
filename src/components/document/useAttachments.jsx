@@ -39,6 +39,7 @@ export function useAttachments({ lang, rootRef, active = true, disabled = false 
   useEffect(() => {   // en escritorio, también si el foco no está en el campo de texto (pero no en otro campo editable)
     if (!fine || !active) return;
     const h = e => { const t = e.target, editor = document.querySelector("[data-editing]");   // editando, se pega en el editor
+      if (rootRef.current && !rootRef.current.getClientRects().length) return;   // composer oculto (otra sección a la vista)
       if (editor && editor !== rootRef.current) return;
       if (rootRef.current?.contains(t) || (t instanceof Element && t.closest("input,textarea,select,[contenteditable]"))) return; pasteRef.current(e); };
     window.addEventListener("paste", h); return () => window.removeEventListener("paste", h);
