@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef, useCallback, createContext, useContext } from "react";
+import { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback, createContext, useContext } from "react";
 
 // ─── Settings persistence ──────────────────────────────────────────────────────
 const SETTINGS_KEY = "doersx_settings";
@@ -758,7 +758,9 @@ import Backtesting from "./components/Backtesting";
 import { useLocation, useNavigate } from "react-router";
 import { PATHS, parsePath } from "./routes";
 import { useOverlay, useOverlayHost } from "./lib/overlays";
-import { usePersistentState, useDraftState, freshUI, enterSection, leaveSection, touchSection, setUI, dropUI, setLastSection, getLastSection, restoreScroll } from "./lib/persist";
+import { usePersistentState, useDraftState, freshUI, enterSection, leaveSection, touchSection, setUI, dropUI, setLastSection, getLastSection, restoreScroll, TTL } from "./lib/persist";
+import { releaseBacktestingData } from "./lib/backtestingStore";
+import { resetViews } from "./lib/viewScroll";
 
 // ─── Design tokens (dark default — overridden reactively in App) ──────────────
 let G = makeTokens("dark");
@@ -4029,7 +4031,7 @@ export default function App() {
 
   // ── UI state ──────────────────────────────────────────────────────────────
   // La pestaña activa sale de la URL (ver src/routes.js).
-  const { pathname } = useLocation();
+  const routerLocation = useLocation(), { pathname } = routerLocation;
   const navigate = useNavigate();
   const tab = parsePath(pathname).tab;
   // Lee window.location para no depender de un pathname antiguo dentro de efectos.
@@ -4052,21 +4054,54 @@ export default function App() {
     const beat = setInterval(() => touchSection(tab), 30000);
     const onVis = () => {
       if (document.visibilityState === "hidden") return leaveSection(tab);
-      if (!freshUI(tab)) { dropUI(tab); navigate(PATHS[tab], { replace:true }); setEpoch(e => e + 1); } // pasaron más de 30 min
+      if (!freshUI(tab)) { dropUI(tab); freeBacktesting(); navigate(PATHS[tab], { replace:true }); setEpoch(e => e + 1); } // pasaron más de 30 min
       enterSection(tab);
     };
     document.addEventListener("visibilitychange", onVis); window.addEventListener("pagehide", onVis);
     return () => { clearInterval(beat); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("pagehide", onVis); leaveSection(tab); };
   }, [tab]);
   useEffect(() => { if (tab) setUI(tab, { path:pathname + search }); }, [tab, pathname, search]);
-  useEffect(() => {   // scroll de cada pantalla
-    if (!tab) return;
+  // ── Ciclo de vida de Backtesting ──────────────────────────────────────────
+  // Al salir a otra sección se conserva MONTADO pero oculto (display:none, sin gestos ni listeners globales) y con sus datos en
+  // lib/backtestingStore: al volver es la misma interfaz, sin reconstruir ni consultar de nuevo. Es la única sección con este
+  // trato porque es la que tiene contexto profundo (sesión → trade → pestaña → scroll). El resto sigue montándose al entrar.
+  //  · Contexto vigente (< 30 min fuera): se muestra tal cual.
+  //  · Caducado: al entrar se descarta y se empieza por la página principal; pasado el plazo sin volver, se desmonta y libera la memoria.
+  // La caducidad solo libera MEMORIA de interfaz y de caché: no borra trades, sesiones, Rules, Threads ni borradores (DRAFT_TTL propio).
+  const [btMounted, setBtMounted] = useState(false);
+  const [btEpoch, setBtEpoch] = useState(0);
+  const btLoc = useRef(null), btLive = useRef(false), btLeftAt = useRef(null);
+  if (tab === "backtesting") btLoc.current = routerLocation;
+  const showBt = tab === "backtesting" || btMounted;
+  const releaseBacktestingMemory = () => { releaseBacktestingData(); resetViews(); };
+  const freeBacktesting = () => {   // libera memoria; si Backtesting no está a la vista, además se desmonta
+    releaseBacktestingMemory();
+    if (tab !== "backtesting") { btLoc.current = null; btLive.current = false; setBtMounted(false); }
+  };
+  useEffect(() => { if (tab === "backtesting") return () => { btLeftAt.current = Date.now(); }; }, [tab]);   // cuándo se salió
+  useLayoutEffect(() => {   // al entrar: ¿el contexto que quedó montado ya caducó?
+    if (tab !== "backtesting") return;
+    const away = btLeftAt.current; btLeftAt.current = null;
+    if (btLive.current && away && Date.now() - away > TTL) {
+      releaseBacktestingMemory(); setBtEpoch(e => e + 1);
+      if (parsePath(window.location.pathname).sessionId) navigate(PATHS.backtesting, { replace:true });
+    }
+    btLive.current = true; setBtMounted(true);
+  }, [tab]);
+  useEffect(() => {   // sin volver en 30 min: se desmonta y se libera
+    if (tab === "backtesting" || !btMounted) return;
+    const t = setTimeout(freeBacktesting, TTL);
+    return () => clearTimeout(t);
+  }, [tab, btMounted]);
+
+  useEffect(() => {   // scroll de cada pantalla (Backtesting gestiona el suyo por vista: lib/viewScroll)
+    if (!tab || tab === "backtesting") return;
     let timer;
     const rec = () => { clearTimeout(timer); timer = setTimeout(() => setUI(tab, s => ({ scroll:{ ...s.scroll, [pathname]:Math.round(window.scrollY) } })), 200); };
     window.addEventListener("scroll", rec, { passive:true });
     return () => { clearTimeout(timer); window.removeEventListener("scroll", rec); };
   }, [tab, pathname]);
-  useEffect(() => restoreScroll(freshUI(tab)?.scroll?.[pathname]), [tab]);
+  useEffect(() => restoreScroll(tab === "backtesting" ? undefined : freshUI(tab)?.scroll?.[pathname]), [tab]);
   const [tf,         setTf]        = useState("monthly");
   const [tfPeriod,   setTfPeriod]  = useState("");
   const [account,    setAccount]   = useState(() => loadSettings().account || "main");
@@ -5564,7 +5599,7 @@ export default function App() {
         )}
 
         {/* ══════════ REPORTES ═════════════════════════════════════════════ */}
-        {tab === "backtesting" && <Backtesting G={G} lang={lang} TradeForm={TradeForm} Avatar={Avatar} avatar={avatar}/>}
+        {showBt && <Backtesting key={btEpoch} active={tab === "backtesting"} loc={tab === "backtesting" ? routerLocation : btLoc.current} theme={theme} G={G} lang={lang} TradeForm={TradeForm} Avatar={Avatar} avatar={avatar}/>}
         {tab === "reportes" && <ReportesTab trades={trades} setExportModal={setExportModal} setImportModal={setImportModal} importFeedback={importFeedback} setImportFeedback={setImportFeedback}/>}
 
       </main>
