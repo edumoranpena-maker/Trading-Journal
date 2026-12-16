@@ -3,6 +3,7 @@
 // forma independiente: "publishing" → "published" | "error". Reintentar reutiliza ids y archivos (sin duplicados).
 import { useSyncExternalStore } from "react";
 import { publishOp } from "../services/backtestingThreadService";
+import { threadsRes } from "./backtestingStore";
 
 let ops = [];
 const subs = new Set(), running = {};
@@ -26,6 +27,7 @@ async function run(id) {
   const { error } = await publishOp(ops.find(o => o.id === id));
   if (error) { patch(id, { status:"error", error }); return false; }
   patch(id, { status:"published" });
+  threadsRes.load(op.tradeId, { force:true });   // refresca en segundo plano la copia compartida del thread (sigue mostrándose la anterior), aunque el documento ya no esté abierto
   setTimeout(() => remove(id), 3500);
   return true;
 }
