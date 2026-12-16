@@ -1,31 +1,28 @@
-import { useState, useEffect, useCallback } from "react";
-import { fetchTrades, saveTrade } from "../services/backtestingService";
+import { useState, memo } from "react";
+import { saveTrade } from "../services/backtestingService";
 import { usePersistentState } from "../lib/persist";
+import { tradesRes, tradesActions, useResource } from "../lib/backtestingStore";
 
 const EJEC = { yes:"Sí", no:"No", no_entry:"No entry" };
 
-export default function BacktestingJournal({ G, lang, session, TradeForm, onChanged, onOpen, version }) {
+// Los trades de la sesión viven en lib/backtestingStore (los comparte con el documento de trade): aquí no hay copia propia.
+// `theme` solo hace que memo() vuelva a pintar al cambiar de tema (G es un objeto mutable de módulo).
+export default memo(function BacktestingJournal({ G, lang, session, TradeForm, onChanged, onOpen }) {
   const L = (es, en) => lang === "en" ? en : es;
-  const [trades, setTrades] = useState(null);
+  const { data:trades, error:loadError } = useResource(tradesRes, session.id);
   const [form, setForm] = usePersistentState("backtesting", `journalForm:${session.id}`, null);   // null = cerrado
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    setError(null);
-    const { data, error } = await fetchTrades(session.id);
-    if (error) setError(error); else setTrades(data);
-  }, [session.id]);
-  useEffect(() => { load(); }, [load, version]);
+  const load = () => { setError(null); tradesRes.load(session.id, { force:true }); };
 
   async function save(trade) {
     setBusy(true); setError(null);
     const { data, error } = await saveTrade(session.id, trade);
     setBusy(false);
     if (error) { setError(error); return false; }
-    const next = [data, ...trades.filter(t => t.id !== data.id)]
-      .sort((a, b) => `${b.date}${b.hora || ""}`.localeCompare(`${a.date}${a.hora || ""}`));
-    setTrades(next); setForm(null); onChanged(next.length, data.updated_at);
+    const next = tradesActions.upsert(session.id, data);   // el documento de trade ve el cambio al instante
+    setForm(null); onChanged(next.length, data.updated_at);
     return true;
   }
 
@@ -33,8 +30,8 @@ export default function BacktestingJournal({ G, lang, session, TradeForm, onChan
   const errorBox = error && <div role="alert" style={{ background:G.redDim, color:G.red, borderRadius:10, padding:14, fontSize:12, marginBottom:10 }}>{error}</div>;
   const tone = v => v > 0 ? G.accent : v < 0 ? G.red : G.textSec;
 
-  if (!trades) return error
-    ? <>{errorBox}<button style={btn} onClick={load}>{L("Reintentar","Retry")}</button></>
+  if (!trades) return (error || loadError)
+    ? <>{errorBox || <div role="alert" style={{ background:G.redDim, color:G.red, borderRadius:10, padding:14, fontSize:12, marginBottom:10 }}>{loadError}</div>}<button style={btn} onClick={load}>{L("Reintentar","Retry")}</button></>
     : <p role="status" style={{ fontSize:12, color:G.textSec, padding:20 }}>{L("Cargando trades…","Loading trades…")}</p>;
 
   return <div>
@@ -63,4 +60,4 @@ export default function BacktestingJournal({ G, lang, session, TradeForm, onChan
         </table>}
     </div>
   </div>;
-}
+});

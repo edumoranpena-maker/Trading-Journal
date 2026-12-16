@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, memo } from "react";
 import * as api from "../services/backtestingService";
 import BacktestingRules from "./BacktestingRules";
 import BacktestingJournal from "./BacktestingJournal";
@@ -8,49 +8,64 @@ import { getDraft, saveDraft, dropDraft } from "../lib/persist";
 import { useOverlay } from "../lib/overlays";
 import { confirmAction } from "../lib/confirm";
 import MenuIcon from "./MenuIcon";
-import { useLocation, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
+import { sessionsRes, tradesRes, rulesRes, threadsRes, SESSIONS, useResource } from "../lib/backtestingStore";
+import { useViewScroll } from "../lib/viewScroll";
 import { PATHS, SECTION_SLUGS, parsePath, sessionPath, tradePath } from "../routes";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const SECTIONS = ["Rules","Journal","Performance","Evaluation","Simulation"];
 const EMPTY = { name:"", trading_system:"", system_version:"", asset:"", start_date:"", end_date:"", to_present:false };
 
-export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
+// Backtesting se conserva montado (oculto) al salir a otra sección de DoersX; App.jsx lo libera al cumplirse el plazo de contexto.
+//  · `active`: es la sección visible. Oculto no escucha gestos, teclado ni scroll globales.
+//  · `loc`: ubicación a mostrar. Con Backtesting oculto es la última que tuvo, así que lo que se ve no cambia al navegar por otras secciones.
+//  · `theme`: solo hace que memo() vuelva a pintar al cambiar de tema (G es un objeto mutable de módulo).
+export default memo(function Backtesting({ G, lang, TradeForm, Avatar, avatar, active = true, loc, theme }) {
   const L = (es, en) => lang === "en" ? en : es;
-  const [list, setList] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(null);
+  // Sesiones: una sola copia compartida en lib/backtestingStore; volver a Backtesting no la vuelve a pedir.
+  const sessions = useResource(sessionsRes, SESSIONS);
+  const list = sessions.data || [];
+  const loading = sessions.data === undefined && !sessions.error;
+  const loadError = sessions.data === undefined ? sessions.error : null;
+  const load = () => sessionsRes.load(SESSIONS, { force:true });
+  const patchSession = useCallback((id, fn) => sessionsRes.update(SESSIONS, l => l.map(s => s.id === id ? fn(s) : s)), []);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  // La sesión y el apartado abiertos salen de la URL.
-  const location = useLocation();
+  // La sesión, el apartado y el trade abiertos salen de la URL.
+  const location = loc;
   const navigate = useNavigate();
+  const navRef = useRef(navigate); navRef.current = navigate;
+  const go = useCallback((...a) => navRef.current(...a), []);   // estable: los hijos memoizados no se repintan por cambios de ruta ajenos
+  const here = useRef(location); here.current = location;
   const { sessionId:openId, section:slug, tradeId } = parsePath(location.pathname);
   const section = SECTIONS[Math.max(0, SECTION_SLUGS.indexOf(slug))];
-  const setSection = name => navigate(sessionPath(openId, name.toLowerCase()), { replace:true, state:location.state });
-  const [version, setVersion] = useState(0);   // recarga el Journal tras editar
-  const journalPath = sessionPath(openId, "journal");
-  const openTrade = t => navigate(tradePath(openId, t.id), { state:{ from:journalPath } });
+  const docTab = new URLSearchParams(location.search).get("tab") || "data";
+  const setSection = name => go(sessionPath(openId, name.toLowerCase()), { replace:true, state:location.state });
+  // Los callbacks que reciben los hijos memoizados leen la ubicación vigente de `here` y no cambian de identidad.
+  const openTrade = useCallback(t => { const id = parsePath(here.current.pathname).sessionId; go(tradePath(id, t.id), { state:{ from:sessionPath(id, "journal") } }); }, [go]);
   // Cada trade recorrido es una entrada del historial (Atrás/Adelante funcionan); «hops» permite volver al Journal de una vez.
-  const goTrade = id => navigate(tradePath(openId, id) + location.search, { state:{ ...location.state, hops:(location.state?.hops || 0) + 1, pxDepth:0 } });
-  const here = useRef(location); here.current = location;
-  const closeTrade = () => { const st = here.current.state; if (st?.from === journalPath) navigate(-1 - (st.pxDepth || 0) - (st.hops || 0)); else navigate(journalPath, { replace:true }); };
-  const setDocTab = id => navigate(location.pathname + (id === "data" ? "" : `?tab=${id}`), { replace:true, state:location.state });
-  const openSession = id => navigate(sessionPath(id), { state:{ from:PATHS.backtesting } });
+  const goTrade = useCallback(id => { const l = here.current; go(tradePath(parsePath(l.pathname).sessionId, id) + l.search, { state:{ ...l.state, hops:(l.state?.hops || 0) + 1, pxDepth:0 } }); }, [go]);
+  const closeTrade = useCallback(() => { const l = here.current, jp = sessionPath(parsePath(l.pathname).sessionId, "journal"), st = l.state; if (st?.from === jp) go(-1 - (st.pxDepth || 0) - (st.hops || 0)); else go(jp, { replace:true }); }, [go]);
+  const setDocTab = useCallback(id => { const l = here.current; go(l.pathname + (id === "data" ? "" : `?tab=${id}`), { replace:true, state:l.state }); }, [go]);
+  const openSession = id => go(sessionPath(id), { state:{ from:PATHS.backtesting } });
   // Si se llegó desde la lista, es un "atrás"; con enlace directo, va a la lista.
-  const toList = () => location.state?.from === PATHS.backtesting ? navigate(-1) : navigate(PATHS.backtesting, { replace:true });
+  const toList = () => location.state?.from === PATHS.backtesting ? go(-1) : go(PATHS.backtesting, { replace:true });
   const [form, setForm] = useState(null);       // null = cerrado
   const [removing, setRemoving] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true); setLoadError(null);
-    const { data, error } = await api.fetchSessions();
-    if (error) setLoadError(error); else setList(data);
-    setLoading(false);
-  }, []);
-  useEffect(() => { load(); }, [load]);
+  // Scroll: una posición por vista (lista, Rules, Journal, cada pestaña de cada trade). Ver lib/viewScroll.
+  useViewScroll(active ? (!openId ? "list" : tradeId ? `${openId}:trade:${tradeId}:${docTab}` : `${openId}:${section}`) : null);
+  // Apartados visitados de la sesión abierta: se montan al entrar y se conservan (ocultos) mientras la sesión siga abierta.
+  const seen = useRef({ id:null, set:new Set() });
+  if (seen.current.id !== openId) seen.current = { id:openId, set:new Set() };
+  seen.current.set.add(section);
+  // El fade de entrada de la lista no debe repetirse cada vez que la sección vuelve a mostrarse.
+  const [intro, setIntro] = useState(true);
+  useEffect(() => { if (!openId) setIntro(true); }, [!!openId]);
+
   useEffect(() => { setForm(null); setRemoving(null); setError(null); }, [openId]);
-  useEffect(() => { if (openId && !slug) navigate(sessionPath(openId), { replace:true, state:location.state }); }, [openId, slug]);
+  useEffect(() => { if (active && openId && !slug) go(sessionPath(openId), { replace:true, state:location.state }); }, [active, openId, slug]);
 
   // Borrador del formulario de sesión: se guarda al escribir y solo se borra al guardar o descartar.
   const formLast = useRef(null), formBase = useRef(null), formKey = f => `session:${f.id || "new"}`;
@@ -77,6 +92,7 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
   useOverlay(!!removing, () => { if (busy) return false; setRemoving(null); setError(null); });
   const close = () => { if (busy) return; if (form) closeForm(); else { setRemoving(null); setError(null); } };
   useEffect(() => {
+    if (!active) return;
     const onKey = e => { if (e.key === "Escape") close(); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -89,7 +105,7 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
     if (error) return setError(error);
     apply(data);
   }
-  const replace = row => setList(l => [row, ...l.filter(s => s.id !== row.id)]);
+  const replace = row => sessionsRes.update(SESSIONS, l => [row, ...l.filter(s => s.id !== row.id)]);
 
   function save(e) {
     e.preventDefault();
@@ -156,15 +172,24 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
   );
 
   const open = list.find(s => s.id === openId);
+  const sid = open?.id;
+  const onRulesSaved = useCallback(at => patchSession(sid, s => ({ ...s, updated_at:at })), [sid, patchSession]);
+  const onJournalChanged = useCallback((n, at) => patchSession(sid, s => ({ ...s, trades_count:n, updated_at:at })), [sid, patchSession]);
+  const onDocSaved = useCallback(row => patchSession(sid, s => ({ ...s, updated_at:row.updated_at })), [sid, patchSession]);
+  const onDocDeleted = useCallback(() => {
+    const n = tradesRes.get(sid).data?.length;   // el documento ya lo quitó de la lista compartida
+    patchSession(sid, s => ({ ...s, trades_count:n ?? Math.max(0, (s.trades_count || 1) - 1) }));
+    closeTrade();
+  }, [sid, patchSession, closeTrade]);
   const newButton = <button style={primary} onClick={() => openForm(EMPTY)}>+ {L("Nueva Sesión","New Session")}</button>;
 
   return (
-    <div className={open ? undefined : "fade-up"}>
+    <div className={open || !intro ? undefined : "fade-up"} onAnimationEnd={() => setIntro(false)} style={active ? undefined : { display:"none" }}>
       {loading ? <p role="status" style={{ ...row, justifyContent:"center", padding:56, color:G.textSec, fontSize:12 }}>
           <span style={{ width:16, height:16, borderRadius:"50%", border:`2px solid ${G.border}`, borderTopColor:G.accent, animation:"spin 0.8s linear infinite" }}/>
           {L("Cargando sesiones…","Loading sessions…")}</p>
       : loadError ? <>{errorBox(loadError)}<button style={ghost} onClick={load}>{L("Reintentar","Retry")}</button></>
-      : open ? <><SessionShell key={open.id} memoryKey={`px-journal:${open.id}`} suspended={!!tradeId} G={G} lang={lang} title={open.name} sections={SECTIONS} shortLabels={{ Evaluation:"Evaluate" }} section={section} onSection={setSection}
+      : open ? <><SessionShell key={open.id} stateKey={open.id} active={active} suspended={!!tradeId} G={G} lang={lang} title={open.name} sections={SECTIONS} shortLabels={{ Evaluation:"Evaluate" }} section={section} onSection={setSection}
           onBack={toList} details={<>
           {error && !form && !removing && errorBox(error)}
           <div style={{ ...card, marginBottom:4 }}>
@@ -180,16 +205,14 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
             </div>
           </div>
           </>}>
-          {section === "Rules"
-            ? <BacktestingRules key={open.id} G={G} lang={lang} sessionId={open.id} onSaved={at => setList(l => l.map(s => s.id === open.id ? { ...s, updated_at:at } : s))}/>
-            : section === "Journal"
-            ? <BacktestingJournal key={open.id} G={G} lang={lang} session={open} TradeForm={TradeForm} onOpen={openTrade} version={version} onChanged={(n, at) => setList(l => l.map(s => s.id === open.id ? { ...s, trades_count:n, updated_at:at } : s))}/>
-            : <div style={card}><p style={{ fontSize:12, color:G.textMuted }}>{section}: {L("disponible en una próxima fase.","coming in a later phase.")}</p></div>}
+          {seen.current.set.has("Rules") && <div style={{ display:section === "Rules" ? undefined : "none" }}>
+            <BacktestingRules key={open.id} G={G} lang={lang} theme={theme} sessionId={open.id} onSaved={onRulesSaved}/></div>}
+          {seen.current.set.has("Journal") && <div style={{ display:section === "Journal" ? undefined : "none" }}>
+            <BacktestingJournal key={open.id} G={G} lang={lang} theme={theme} session={open} TradeForm={TradeForm} onOpen={openTrade} onChanged={onJournalChanged}/></div>}
+          {section !== "Rules" && section !== "Journal" && <div style={card}><p style={{ fontSize:12, color:G.textMuted }}>{section}: {L("disponible en una próxima fase.","coming in a later phase.")}</p></div>}
         </SessionShell>
-        {tradeId && <BacktestingTradeDocument onGo={goTrade} Avatar={Avatar} avatar={avatar} G={G} lang={lang} sessionId={open.id} initialCapital={open.initial_capital} tradeId={tradeId} TradeForm={TradeForm}
-          tab={new URLSearchParams(location.search).get("tab") || "data"} onTab={setDocTab} onClose={closeTrade}
-          onDeleted={() => { setVersion(v => v + 1); setList(l => l.map(s => s.id === open.id ? { ...s, trades_count:Math.max(0, (s.trades_count || 1) - 1) } : s)); closeTrade(); }}
-          onSaved={row => { setVersion(v => v + 1); setList(l => l.map(s => s.id === open.id ? { ...s, updated_at:row.updated_at } : s)); }}/>}
+        {tradeId && <BacktestingTradeDocument active={active} theme={theme} onGo={goTrade} Avatar={Avatar} avatar={avatar} G={G} lang={lang} sessionId={open.id} initialCapital={open.initial_capital} tradeId={tradeId} TradeForm={TradeForm}
+          tab={docTab} onTab={setDocTab} onClose={closeTrade} onDeleted={onDocDeleted} onSaved={onDocSaved}/>}
         </>
       : openId ? <div style={{ ...card, textAlign:"center", padding:"48px 20px" }}>
           <p style={{ fontSize:13, color:G.textSec, marginBottom:14 }}>{L("Sesión no encontrada.","Session not found.")}</p>
@@ -241,10 +264,14 @@ export default function Backtesting({ G, lang, TradeForm, Avatar, avatar }) {
         <p style={{ fontSize:12, color:G.textSec, marginBottom:16 }}>{L("Esta acción no se puede deshacer.","This cannot be undone.")}</p>
         {error && errorBox(error)}
         <div style={row}>
-          <button style={danger} disabled={busy} onClick={() => mutate(api.deleteSession(removing.id), () => { setList(l => l.filter(s => s.id !== removing.id)); setRemoving(null); toList(); })}>{busy ? L("Eliminando…","Deleting…") : L("Eliminar","Delete")}</button>
+          <button style={danger} disabled={busy} onClick={() => mutate(api.deleteSession(removing.id), () => {
+            tradesRes.get(removing.id).data?.forEach(t => threadsRes.invalidate(t.id));   // libera lo cargado de esa sesión
+            tradesRes.invalidate(removing.id); rulesRes.invalidate(removing.id);
+            sessionsRes.update(SESSIONS, l => l.filter(s => s.id !== removing.id)); setRemoving(null); toList();
+          })}>{busy ? L("Eliminando…","Deleting…") : L("Eliminar","Delete")}</button>
           <button style={ghost} onClick={close}>{L("Cancelar","Cancel")}</button>
         </div>
       </>)}
     </div>
   );
-}
+});

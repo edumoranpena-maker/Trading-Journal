@@ -1,19 +1,17 @@
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useState, useLayoutEffect, useRef } from "react";
+import { usePersistentState } from "../lib/persist";
 
 // Altura de la cabecera (54px) + barra de pestañas de DoersX (definidas en App.jsx).
 export const WIDE_NAV = "(min-width: 1024px) and (orientation: landscape)";
 export const appBarsHeight = () => 54 + (window.matchMedia(WIDE_NAV).matches ? 0 : document.querySelector("[data-subbar]")?.offsetHeight || 0);
 
-export default function SessionShell({ G, lang, title, details, sections, section, onSection, onBack, memoryKey, suspended, shortLabels = {}, children }) {
+// `active`: Backtesting es la sección visible (si no, el shell sigue montado pero no toca nada global).
+// `suspended`: hay un documento de trade encima; el shell se conserva oculto con su estado.
+// El scroll de cada apartado lo gestiona lib/viewScroll (una posición por vista), no este componente.
+export default function SessionShell({ G, lang, title, details, sections, section, onSection, onBack, stateKey, active = true, suspended, shortLabels = {}, children }) {
   const L = (es, en) => lang === "en" ? en : es;
-  // Posición recordada: sirve si se recarga con un documento abierto.
-  const [memory] = useState(() => {
-    try { return suspended && JSON.parse(sessionStorage.getItem(memoryKey)) || { y:0 }; }
-    catch { return { y:0 }; }
-  });
-  const [collapsed, setCollapsed] = useState(true);   // la tarjeta solo se muestra al pulsar «Detalles»
-  const y = useRef(memory.y);
-  const wasSuspended = useRef(suspended);
+  // La tarjeta solo se muestra al pulsar «Detalles»; el estado se conserva con el contexto de la sesión.
+  const [collapsed, setCollapsed] = usePersistentState("backtesting", `shell:${stateKey}:collapsed`, true);
   const [top, setTop] = useState(appBarsHeight);
   const detailsRef = useRef(null);
   const contentRef = useRef(null);
@@ -34,35 +32,24 @@ export default function SessionShell({ G, lang, title, details, sections, sectio
   }, [section, tight, suspended]);
 
   useLayoutEffect(() => {
-    window.scrollTo(0, 0);
     const measure = () => requestAnimationFrame(() => setTop(appBarsHeight()));   // tras recolocar la navegación
     measure();
     window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  // Ajustes globales del documento: solo mientras Backtesting está a la vista.
+  useLayoutEffect(() => {
+    if (!active) return;
     // Evita que "tirar hacia abajo" recargue la página en móvil.
-    window.history.scrollRestoration = "manual"; // lo gestiona este componente
+    window.history.scrollRestoration = "manual"; // el scroll lo gestiona lib/viewScroll
     const root = document.documentElement.style;
     const previous = root.overscrollBehaviorY;
     root.overscrollBehaviorY = "contain";
-    return () => { window.removeEventListener("resize", measure); root.overscrollBehaviorY = previous; window.history.scrollRestoration = "auto"; };
-  }, []);
-
-  // Mientras no hay documento encima se anota el scroll; al cerrarlo, se restaura.
-  useLayoutEffect(() => {
-    if (suspended) { wasSuspended.current = true; return; }
-    if (wasSuspended.current) { window.scrollTo(0, y.current); wasSuspended.current = false; }
-    const note = () => {
-      y.current = window.scrollY;
-      try { sessionStorage.setItem(memoryKey, JSON.stringify({ y:y.current })); } catch { /* sin almacenamiento */ }
-    };
-    window.addEventListener("scroll", note, { passive:true });
-    return () => window.removeEventListener("scroll", note);
-  }, [suspended, memoryKey]);
+    return () => { root.overscrollBehaviorY = previous; window.history.scrollRestoration = "auto"; };
+  }, [active]);
 
   const expand = () => { window.scrollTo(0, 0); setCollapsed(false); };
-  const select = name => {
-    onSection(name);
-    if (collapsed) window.scrollTo(0, 0); // la nueva sección empieza por arriba
-  };
+  const select = name => onSection(name);   // cada apartado recupera su propia posición (lib/viewScroll)
   const subtle = { background:"none", border:"none", cursor:"pointer", color:G.textSec, fontFamily:G.fontUI, fontSize:12, padding:"6px 4px", whiteSpace:"nowrap" };
 
   const tabStyle = on => ({ border:"none", borderRadius:999, padding:"9px 18px", cursor:"pointer", fontSize:13, background:on ? G.surfaceHov : G.surface, color:on ? G.textPrimary : G.textMuted });

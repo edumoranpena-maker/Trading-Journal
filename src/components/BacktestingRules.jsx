@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback, useRef } from "react";
-import { fetchRules, saveRules } from "../services/backtestingService";
+import { useState, useEffect, useCallback, useRef, memo } from "react";
+import { saveRules } from "../services/backtestingService";
+import { rulesRes } from "../lib/backtestingStore";
 import { confirmAction } from "../lib/confirm";
 import { getDraft, saveDraft, dropDraft } from "../lib/persist";
 
@@ -16,7 +17,9 @@ const swap = (list, from, step) => {
   return next;
 };
 
-export default function BacktestingRules({ G, lang, sessionId, onSaved }) {
+// Las reglas guardadas se leen del store compartido (una sola consulta por sesión mientras dure el contexto);
+// `theme` solo hace que memo() vuelva a pintar al cambiar de tema (G es un objeto mutable de módulo).
+export default memo(function BacktestingRules({ G, lang, sessionId, onSaved }) {
   const L = (es, en) => lang === "en" ? en : es;
   const [rules, setRules] = useState(null);   // versión guardada (modo lectura)
   const [draft, setDraft] = useState(null);   // != null → modo edición
@@ -26,11 +29,13 @@ export default function BacktestingRules({ G, lang, sessionId, onSaved }) {
   const [stale, setStale] = useState(null);
   const seq = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ force = false } = {}) => {
     setError(null);
     await queue;
-    const { data, error } = await fetchRules(sessionId);
-    if (error) return setError(error);
+    let entry = rulesRes.get(sessionId);
+    if (force || entry.data === undefined) entry = await rulesRes.load(sessionId, { force:true });
+    const { data, error } = entry;
+    if (data === undefined) return setError(error);
     const saved = { ...EMPTY, ...data };
     confirmed.current = saved; setRules(saved);
     const d = getDraft(draftId(sessionId));
@@ -46,7 +51,7 @@ export default function BacktestingRules({ G, lang, sessionId, onSaved }) {
     setRules(next); setError(null);
     const { data, error } = await persist(sessionId, next);
     if (error) setError(error);
-    else { confirmed.current = data; onSaved(data.updated_at); }
+    else { confirmed.current = data; rulesRes.setData(sessionId, data); onSaved(data.updated_at); }
     if (n === seq.current) setRules(confirmed.current);
   }
 
@@ -63,7 +68,7 @@ export default function BacktestingRules({ G, lang, sessionId, onSaved }) {
     const { data, error } = await persist(sessionId, { ...draft, market_checklist:clean(draft.market_checklist), execution_checklist:clean(draft.execution_checklist) });
     setBusy(false);
     if (error) return setError(error);
-    confirmed.current = data; setRules(data); stopEditing(); onSaved(data.updated_at);
+    confirmed.current = data; rulesRes.setData(sessionId, data); setRules(data); stopEditing(); onSaved(data.updated_at);
   }
 
   const editing = draft !== null;
@@ -76,7 +81,7 @@ export default function BacktestingRules({ G, lang, sessionId, onSaved }) {
   const errorBox = error && <div role="alert" style={{ background:G.redDim, color:G.red, borderRadius:10, padding:14, fontSize:12, margin:"10px 0" }}>{error}</div>;
 
   if (!doc) return error
-    ? <>{errorBox}<button style={ghost} onClick={load}>{L("Reintentar","Retry")}</button></>
+    ? <>{errorBox}<button style={ghost} onClick={() => load({ force:true })}>{L("Reintentar","Retry")}</button></>
     : <p role="status" style={{ fontSize:12, color:G.textSec, padding:20 }}>{L("Cargando reglas…","Loading rules…")}</p>;
 
   const empty = <p style={{ fontSize:12, color:G.textMuted }}>{L("Aún sin contenido. Pulsa Edit para completar estas reglas.","Nothing here yet. Press Edit to write these rules.")}</p>;
@@ -167,4 +172,4 @@ export default function BacktestingRules({ G, lang, sessionId, onSaved }) {
       </div>
     </div>}
   </fieldset>;
-}
+});
