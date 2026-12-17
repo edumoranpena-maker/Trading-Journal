@@ -755,6 +755,8 @@ import { useTrades } from "./hooks/useTrades";
 import { TrackRecordPage, buildTrackRecordData, paginateRows, periodDisplayName, TR_PAGE_W, TR_PAGE_H } from "./components/TrackRecord";
 import { captureNode, downloadCanvasPNG, canvasesToPDF, reportFileName } from "./lib/reportExport";
 import Backtesting from "./components/Backtesting";
+import DayModal from "./components/trades/DayModal";
+import TradesToolbar from "./components/trades/TradesToolbar";
 import { useLocation, useNavigate } from "react-router";
 import { PATHS, parsePath } from "./routes";
 import { useOverlay, useOverlayHost } from "./lib/overlays";
@@ -1831,7 +1833,7 @@ function ExecSequence({ trades, year, month }) {
 // Stats, streaks, desgloses por mercado/sesión/estado mental): esta regla
 // nunca debe usarse para ningún cálculo estadístico, solo para el color
 // visual de cada día del calendario y de cada fila de la tabla.
-function TradingCalendar({ trades, viewYear: extYear, viewMonth: extMonth, onMonthChange, hideNav }) {
+function TradingCalendar({ trades, viewYear: extYear, viewMonth: extMonth, onMonthChange, hideNav, onDayClick }) {
   const [nowNY, setNowNY] = useState(()=>{const d=new Date(new Date().toLocaleString("en-US",{timeZone:"America/New_York"}));return{y:d.getFullYear(),m:d.getMonth(),d:d.getDate()};});
   useEffect(()=>{const tick=()=>{const d=new Date(new Date().toLocaleString("en-US",{timeZone:"America/New_York"}));setNowNY({y:d.getFullYear(),m:d.getMonth(),d:d.getDate()});};const id=setInterval(tick,60_000);return()=>clearInterval(id);},[]);
   const [intYear,setIntYear]=useState(nowNY.y);
@@ -1860,7 +1862,7 @@ function TradingCalendar({ trades, viewYear: extYear, viewMonth: extMonth, onMon
       <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:4, marginBottom:4 }}>{DIAS_SHORT.map(d=><div key={d} style={{ textAlign:"center", fontSize:9, color:G.textSec, padding:"4px 0", letterSpacing:"0.06em" }}>{d}</div>)}</div>
       <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:4 }}>
         {Array.from({length:firstDow}).map((_,i)=><div key={`e${i}`}/>)}
-        {Array.from({length:daysInMonth}).map((_,i)=>{const day=i+1,data=dayMap[day],isToday=viewYear===nowNY.y&&viewMonth===nowNY.m&&day===nowNY.d;let bg=G.surfaceAlt,border=G.border,pnlColor=G.textSec;if(data){const cr=tradeVisualResult(data.rr);if(cr==="win"){bg="rgba(0,200,150,0.14)";border=`${G.accent}55`;pnlColor=G.accent;}else if(cr==="loss"){bg="rgba(240,64,96,0.14)";border=`${G.red}55`;pnlColor=G.red;}else{bg="rgba(232,237,248,0.06)";border=`${G.white}33`;pnlColor=G.textSec;}}return(<div key={day} style={{background:bg,border:`1px solid ${border}`,borderRadius:7,padding:"8px 6px",minHeight:70,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-start",gap:3,textAlign:"center"}}><span style={{fontSize:11,color:isToday?G.blue:G.textSec,fontWeight:isToday?700:400}}>{day}</span>{data&&<><span style={{fontSize:10,fontWeight:500,color:pnlColor,lineHeight:1}}>{fmtD(data.pnl)}</span><span style={{fontSize:9,color:G.textSec,lineHeight:1}}>{data.count} trade{data.count>1?"s":""}</span></>}</div>);})}
+        {Array.from({length:daysInMonth}).map((_,i)=>{const day=i+1,data=dayMap[day],isToday=viewYear===nowNY.y&&viewMonth===nowNY.m&&day===nowNY.d;let bg=G.surfaceAlt,border=G.border,pnlColor=G.textSec;if(data){const cr=tradeVisualResult(data.rr);if(cr==="win"){bg="rgba(0,200,150,0.14)";border=`${G.accent}55`;pnlColor=G.accent;}else if(cr==="loss"){bg="rgba(240,64,96,0.14)";border=`${G.red}55`;pnlColor=G.red;}else{bg="rgba(232,237,248,0.06)";border=`${G.white}33`;pnlColor=G.textSec;}}return(<div key={day} role="button" tabIndex={0} aria-label={`Ver trades del día ${day}`} onClick={()=>onDayClick?.(`${viewYear}-${String(viewMonth+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.currentTarget.click();}}} style={{cursor:"pointer",background:bg,border:`1px solid ${border}`,borderRadius:7,padding:"8px 6px",minHeight:70,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-start",gap:3,textAlign:"center"}}><span style={{fontSize:11,color:isToday?G.blue:G.textSec,fontWeight:isToday?700:400}}>{day}</span>{data&&<><span style={{fontSize:10,fontWeight:500,color:pnlColor,lineHeight:1}}>{fmtD(data.pnl)}</span><span style={{fontSize:9,color:G.textSec,lineHeight:1}}>{data.count} trade{data.count>1?"s":""}</span></>}</div>);})}
       </div>
       <div style={{ display:"flex", gap:14, marginTop:12, fontSize:9, color:G.textSec }}><span style={{ color:G.accent }}>▮ Día positivo</span><span style={{ color:G.red }}>▮ Día negativo</span><span style={{ color:G.white }}>▮ Breakeven</span></div>
     </div>
@@ -2190,7 +2192,12 @@ function GroupBars({ data, barColor }) {
   );
 }
 
-function TradeTable({ trades, onDelete, onEdit, showDelete=true }) {
+// Formato solo visual para la pestaña Trades (miles separados) y mercado mostrado.
+const fmtMoneyTrade = v => `${v>=0?"+":"-"}$${Math.abs(v).toLocaleString("en-US",{maximumFractionDigits:0})}`;
+const marketLabel = t => /BTC|ETH|SOL|XRP|USDT|USDC/.test((t.pair||"").toUpperCase()) ? "Crypto" : (t.mercado || detectMercado(t.pair));
+
+// `stacked`: celdas de dos líneas (pestaña Trades). Sin él, la tabla se ve como siempre.
+function TradeTable({ trades, onDelete, onEdit, showDelete=true, stacked=false }) {
   const [confirmId, setConfirmId] = useState(null);
   useOverlay(!!confirmId, () => setConfirmId(null));
   const confirmTrade = confirmId ? trades.find(t => t.id === confirmId) : null;
@@ -2232,29 +2239,39 @@ function TradeTable({ trades, onDelete, onEdit, showDelete=true }) {
       )}
 
       <table style={{ width:"100%", borderCollapse:"collapse", fontSize:11 }}>
-        <thead><tr style={{ borderBottom:`1px solid ${G.border}` }}>{["Fecha","Hora","Activo","Sesión","Cap","R:R","P&L","Ejec","Setup","Valid","Confluencias","Mental","Link",...(showDelete?[""]:[])].map(h=><th key={h} style={{padding:"7px 10px",textAlign:"left",color:G.textSec,fontWeight:400,fontSize:9,letterSpacing:"0.1em",textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>)}</tr></thead>
+        <thead><tr style={{ borderBottom:`1px solid ${G.border}` }}>{(stacked?["Fecha / Hora","Activo / Mercado","Sesión","Cap","P&L / R","Ejec","Setup","Valid","Confluencias","Mental","Acciones"]:["Fecha","Hora","Activo","Sesión","Cap","R:R","P&L","Ejec","Setup","Valid","Confluencias","Mental","Link",...(showDelete?[""]:[])]).map(h=><th key={h} style={{padding:"7px 10px",textAlign:"left",color:G.textSec,fontWeight:400,fontSize:9,letterSpacing:"0.1em",textTransform:"uppercase",whiteSpace:"nowrap",...(h==="Acciones"?{position:"sticky",right:0,background:G.surface}:{})}}>{h}</th>)}</tr></thead>
         <tbody>
           {trades.map(t=>(
             <tr key={t.id} className="rh" style={{ borderBottom:`1px solid ${G.border}`, transition:"background 0.1s" }}>
-              <td style={{padding:"8px 10px",color:G.textSec,whiteSpace:"nowrap"}}>{(d=>{const[y,m,d2]=d.split("-");const mn=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];return`${parseInt(d2)} ${mn[parseInt(m)-1]} ${y}`;})(t.date)}</td>
-              <td style={{padding:"8px 10px",color:G.textSec,fontSize:10}}>{t.hora||"—"}</td>
-              <td style={{padding:"8px 10px",fontWeight:500,whiteSpace:"nowrap"}}>{t.pair}</td>
+              <td style={{padding:"8px 10px",color:G.textSec,whiteSpace:"nowrap"}}>{(d=>{const[y,m,d2]=d.split("-");const mn=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];return`${parseInt(d2)} ${mn[parseInt(m)-1]} ${y}`;})(t.date)}{stacked&&<div style={{fontSize:10,color:G.textMuted,marginTop:2}}>{t.hora?.slice(0,5)||"—"}</div>}</td>
+              {!stacked&&<td style={{padding:"8px 10px",color:G.textSec,fontSize:10}}>{t.hora||"—"}</td>}
+              <td style={{padding:"8px 10px",fontWeight:500,whiteSpace:"nowrap"}}>{t.pair}{stacked&&<div style={{fontSize:10,fontWeight:400,color:G.textMuted,marginTop:2}}>{marketLabel(t)}</div>}</td>
               <td style={{padding:"8px 10px",color:G.textSec,fontSize:10,whiteSpace:"nowrap"}}>{t.sesion}</td>
               <td style={{padding:"8px 10px"}}>${t.capital}</td>
-              <td style={{padding:"8px 10px",fontWeight:500,color:pColor(t.rr)}}>{fmtR(t.rr)}</td>
-              <td style={{padding:"8px 10px",fontWeight:500,color:tradeVisualColor(t.rr),whiteSpace:"nowrap"}}>{fmtD(t.pnl)}</td>
+              {!stacked&&<td style={{padding:"8px 10px",fontWeight:500,color:pColor(t.rr)}}>{fmtR(t.rr)}</td>}
+              <td style={{padding:"8px 10px",fontWeight:500,color:tradeVisualColor(t.rr),whiteSpace:"nowrap"}}>{stacked?<>{fmtMoneyTrade(t.pnl)}<div style={{fontSize:10,fontWeight:400,marginTop:2}}>{fmtR(t.rr)}</div></>:fmtD(t.pnl)}</td>
               <td style={{padding:"8px 10px",textAlign:"center"}}>{t.ejecutado?<span style={{color:G.accent,fontSize:13}}>✓</span>:<span style={{color:G.textMuted,fontSize:13}}>—</span>}</td>
               <td style={{padding:"8px 10px"}}><SetupChip setup={t.setup}/></td>
               <td style={{padding:"8px 10px"}}><ValidityDots n={t.validez}/></td>
               <td style={{padding:"8px 10px"}}><div style={{display:"flex",gap:4,flexWrap:"wrap"}}>{(t.confluencias||[]).map(c=><span key={c} style={{fontSize:9,background:G.blueDim,color:G.blue,borderRadius:10,padding:"1px 7px",border:`1px solid ${G.blue}33`,whiteSpace:"nowrap"}}>{c}</span>)}</div></td>
               <td style={{padding:"8px 10px"}}><MentalStateChip val={t.estado_mental||"—"}/></td>
+              {stacked ? (
+                <td style={{padding:"8px 6px",position:"sticky",right:0,background:G.surface}}>
+                  <div style={{display:"flex",alignItems:"center",gap:2}}>
+                    {t.link?<a href={t.link} target="_blank" rel="noreferrer" aria-label="Link" style={{fontSize:11,textDecoration:"none",padding:4}}>🔗</a>:<span style={{color:G.textMuted,padding:4}}>—</span>}
+                    {onEdit&&<button onClick={()=>onEdit(t)} aria-label="Editar" style={{background:"none",border:"none",color:G.textSec,cursor:"pointer",fontSize:12,padding:4}}>✎</button>}
+                    {onDelete&&<button onClick={()=>setConfirmId(t.id)} aria-label="Eliminar" style={{background:"none",border:"none",color:G.textMuted,cursor:"pointer",fontSize:14,lineHeight:1,padding:4}}>×</button>}
+                  </div>
+                </td>
+              ) : (<>
               <td style={{padding:"8px 10px"}}>{t.link?<a href={t.link} target="_blank" rel="noreferrer" style={{color:G.blue,fontSize:10,textDecoration:"none"}}>🔗</a>:<span style={{color:G.textMuted}}>—</span>}</td>
               {showDelete&&<td style={{padding:"8px 10px"}}><div style={{display:"flex",gap:6}}>{onEdit&&<button onClick={()=>onEdit(t)} style={{background:"none",border:"none",color:G.textSec,cursor:"pointer",fontSize:12}}>✎</button>}{onDelete&&<button onClick={()=>setConfirmId(t.id)} style={{background:"none",border:"none",color:G.textMuted,cursor:"pointer",fontSize:14,lineHeight:1}}>×</button>}</div></td>}
+              </>)}
             </tr>
           ))}
         </tbody>
       </table>
-      {!trades.length&&<div style={{textAlign:"center",padding:"40px 0",color:G.textMuted,fontSize:12}}>Sin trades</div>}
+      {!stacked&&!trades.length&&<div style={{textAlign:"center",padding:"40px 0",color:G.textMuted,fontSize:12}}>Sin trades</div>}
     </div>
   );
 }
@@ -4119,6 +4136,8 @@ export default function App() {
   // necesidad de asumir window.parent.
   const [bridgeContext, setBridgeContext] = useState(null); // { context, sourceWindow, sourceOrigin } | null
   const [opError,    setOpError]   = useState(null);  // errores de CRUD
+  const [dayOpen,    setDayOpen]   = useState(null);  // "YYYY-MM-DD" del modal del día
+  const [newDate,    setNewDate]   = useState(null);  // fecha precargada en Nuevo Trade
   // Toast temporal tras una operación exitosa sobre un trade — el usuario se
   // queda dentro de Doers después de Registrar (xPlannation ya no cierra el
   // Dashboard automáticamente), así que necesita una señal visual clara,
@@ -4345,6 +4364,16 @@ export default function App() {
       setTimeout(() => setToastPhase("hidden"), TOAST_VISIBLE_MS + TOAST_FADE_MS),
     ];
   }
+
+  useEffect(() => { if (!addOpen) setNewDate(null); }, [addOpen]);
+  useEffect(() => { if (tab !== "trades") setDayOpen(null); }, [tab]);
+  const closeDay = useCallback(() => setDayOpen(null), []);
+  const addTradeOnDay = date => {
+    setDayOpen(null); setEditTrade(null); setNewDate(date); setAddOpen(true);
+    setTimeout(() => window.scrollTo({ top:0, behavior:"smooth" }), 80);
+  };
+  // Pendiente (siguiente etapa): abrir aquí el documento/recap del trade.
+  const openTradeRecap = () => {};
 
   async function addTrade(t) {
     setOpError(null);
@@ -4607,19 +4636,41 @@ export default function App() {
             {addOpen&&!editTrade&&<TradeForm
               onSave={addTrade}
               onCancel={()=>{setAddOpen(false);setBridgeContext(null);}}
-              initial={typeof bridgeContext?.context?.postUrl === "string" ? { link: bridgeContext.context.postUrl } : undefined}
+              key={newDate || "new"}
+              initial={newDate || typeof bridgeContext?.context?.postUrl === "string" ? {
+                ...(newDate ? { date:newDate } : {}),
+                ...(typeof bridgeContext?.context?.postUrl === "string" ? { link:bridgeContext.context.postUrl } : {}),
+              } : undefined}
             />}
             {editTrade&&<TradeForm initial={editTrade} onSave={updateTrade} onCancel={()=>setEditTrade(null)}/>}
-            <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18 }}>
-              <TradeTable trades={periodTrades} onDelete={deleteTrade} onEdit={t=>{setEditTrade(t);setAddOpen(false);window.scrollTo({top:0,behavior:'smooth'});}} showDelete={true}/>
-              {!periodTrades.length && (
-                <div style={{ textAlign:"center", padding:"28px 0", color:G.textMuted, fontSize:12 }}>
-                  {T("Sin trades en")} {monthLabel}.
+            {(()=>{
+              const k = calcStats(filteredTrades), r = Number(k.totalR);
+              return (
+                <div className="kpi-grid" style={{ marginBottom:14 }}>
+                  <KpiCard label="Net P&L" val={k.total ? fmtMoneyTrade(k.totalPnl) : "—"} col={pColor(k.totalPnl)}/>
+                  <KpiCard label="Win Rate" val={k.total ? `${k.winRate}%` : "—"}/>
+                  <KpiCard label="Total R" val={k.total ? fmtR(r) : "—"} col={pColor(r)}/>
+                  <KpiCard label="Trades" val={periodTrades.length}/>
                 </div>
-              )}
+              );
+            })()}
+            <div style={{ display:"grid", gap:14, marginBottom:14 }}>{calMonths.map(({y,m}) => <TradingCalendar key={`${y}-${m}`} trades={filteredTrades} viewYear={y} viewMonth={m} hideNav onDayClick={setDayOpen}/>)}</div>
+            <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18 }}>
+              <TradesToolbar trades={periodTrades} G={G}>{shown => (<>
+                <TradeTable stacked trades={shown} onDelete={deleteTrade} onEdit={t=>{setEditTrade(t);setAddOpen(false);window.scrollTo({top:0,behavior:'smooth'});}} showDelete={true}/>
+                {!shown.length && (
+                  <div style={{ textAlign:"center", padding:"28px 0", color:G.textMuted, fontSize:12 }}>
+                    {periodTrades.length ? "Sin resultados para la búsqueda o los filtros." : `${T("Sin trades en")} ${monthLabel}.`}
+                  </div>
+                )}
+              </>)}</TradesToolbar>
             </div>
-            {/* Trading Calendar — debajo de la tabla */}
-            <div style={{ display:"grid", gap:14 }}>{calMonths.map(({y,m}) => <TradingCalendar key={`${y}-${m}`} trades={filteredTrades} viewYear={y} viewMonth={m} hideNav/>)}</div>
+            {dayOpen && (()=>{
+              const d = parseLocalDate(dayOpen);
+              return <DayModal date={dayOpen} title={`${DIAS_ES[d.getDay()]}, ${d.getDate()} ${MESES_ES[d.getMonth()].slice(0,3)} ${d.getFullYear()}`}
+                trades={trades.filter(t=>t.date===dayOpen)} onClose={closeDay} onAdd={addTradeOnDay} onOpenTrade={openTradeRecap}
+                ui={{ G, Icon, fmtR, money:fmtMoneyTrade, color:tradeVisualColor, market:marketLabel }}/>;
+            })()}
               </>);
             })()}
           </div>
