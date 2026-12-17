@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, memo } from "react";
+import { useState, useEffect, useCallback, useRef, memo, useSyncExternalStore } from "react";
 import { saveRules } from "../services/backtestingService";
 import { rulesRes } from "../lib/backtestingStore";
 import { confirmAction } from "../lib/confirm";
@@ -27,7 +27,18 @@ export default memo(function BacktestingRules({ G, lang, sessionId, onSaved }) {
   const [busy, setBusy] = useState(false);
   const confirmed = useRef(null);
   const [stale, setStale] = useState(null);
-  const seq = useRef(0);
+  const seq = useRef(0), saving = useRef(0), [tick, setTick] = useState(0);
+  // Cambios de otro dispositivo: el store ya los trae. Si no hay nada sin guardar se adoptan en el sitio (sin remontar ni mover
+  // el scroll); con edición en curso NO se toca lo local: se avisa, y guardar pide confirmación antes de pisar lo remoto.
+  const remote = useSyncExternalStore(rulesRes.subscribe, () => rulesRes.get(sessionId)).data;
+  const ts = v => Date.parse(v) || 0;
+  const newer = !!(remote && confirmed.current && (remote.updated_at || "") !== (confirmed.current.updated_at || "") && ts(remote.updated_at) >= ts(confirmed.current.updated_at));
+  useEffect(() => {
+    if (!newer || draft !== null || saving.current) return;
+    const saved = { ...EMPTY, ...remote };
+    confirmed.current = saved; setRules(saved);
+  }, [remote, draft, tick]);
+  const conflict = newer && draft !== null;
 
   const load = useCallback(async ({ force = false } = {}) => {
     setError(null);
@@ -48,11 +59,12 @@ export default memo(function BacktestingRules({ G, lang, sessionId, onSaved }) {
   async function quickSave(patch) {
     const next = { ...rules, ...patch };
     const n = ++seq.current;
-    setRules(next); setError(null);
+    setRules(next); setError(null); saving.current++;
     const { data, error } = await persist(sessionId, next);
+    saving.current--;
     if (error) setError(error);
     else { confirmed.current = data; rulesRes.setData(sessionId, data); onSaved(data.updated_at); }
-    if (n === seq.current) setRules(confirmed.current);
+    if (n === seq.current) { setRules(confirmed.current); setTick(t => t + 1); }
   }
 
   const change = patch => {
@@ -63,6 +75,7 @@ export default memo(function BacktestingRules({ G, lang, sessionId, onSaved }) {
   const cancel = async () => { if (getDraft(draftId(sessionId)) && !(await confirmAction({ message:L("¿Descartar los cambios sin guardar?", "Discard unsaved changes?"), confirmLabel:L("Descartar", "Discard") }))) return; stopEditing(); };
 
   async function save() {
+    if (conflict && !(await confirmAction({ title:L("Estas reglas cambiaron en otro dispositivo","These rules changed on another device"), message:L("Si guardas ahora, tus cambios sustituirán a los que se hicieron allí.","If you save now, your changes will replace the ones made there."), confirmLabel:L("Guardar y sobrescribir","Save and overwrite") }))) return;
     setBusy(true); setError(null);
     const clean = list => list.map(i => ({ ...i, text:i.text.trim() })).filter(i => i.text);
     const { data, error } = await persist(sessionId, { ...draft, market_checklist:clean(draft.market_checklist), execution_checklist:clean(draft.execution_checklist) });
@@ -146,6 +159,10 @@ export default memo(function BacktestingRules({ G, lang, sessionId, onSaved }) {
         {!editing && <button type="button" style={ghost} onClick={() => { setError(null); setDraft(rules); }}>Edit</button>}
       </div>
       {!editing && errorBox}
+      {conflict && <div role="status" style={{ display:"flex", flexWrap:"wrap", alignItems:"center", gap:10, background:G.surface, border:`1px solid ${G.border}`, borderRadius:10, padding:"10px 14px", fontSize:12, color:G.textSec, marginBottom:10 }}>
+        <span style={{ flex:"1 1 220px" }}>{L("Estas reglas se modificaron en otro dispositivo. Tus cambios sin guardar se conservan.","These rules were changed on another device. Your unsaved changes are kept.")}</span>
+        <button type="button" style={{ ...ghost, padding:"6px 12px" }} onClick={async () => { if (await confirmAction({ title:L("¿Cargar la versión nueva?","Load the new version?"), message:L("Se descartarán tus cambios sin guardar.","Your unsaved changes will be discarded."), confirmLabel:L("Descartar mis cambios","Discard my changes") })) stopEditing(); }}>{L("Cargar la versión nueva","Load the new version")}</button>
+      </div>}
       {!editing && stale && <div role="status" style={{ background:G.yellowDim, color:G.yellow, borderRadius:10, padding:"10px 14px", fontSize:11, marginBottom:10 }}>
         {L("Hay un borrador sin guardar de una versión anterior de estas reglas.", "There is an unsaved draft of an older version of these rules.")}{" "}
         <button type="button" style={{ ...bare, color:G.yellow, textDecoration:"underline", fontSize:11 }} onClick={() => { setDraft(stale.value); setStale(null); }}>{L("Recuperar", "Restore")}</button>{" · "}

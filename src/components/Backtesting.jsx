@@ -10,7 +10,8 @@ import { confirmAction } from "../lib/confirm";
 import MenuIcon from "./MenuIcon";
 import { useNavigate } from "react-router";
 import { sessionsRes, tradesRes, rulesRes, threadsRes, SESSIONS, useResource } from "../lib/backtestingStore";
-import { useViewScroll } from "../lib/viewScroll";
+import { useViewScroll, presetView } from "../lib/viewScroll";
+import { startBacktestingRealtime } from "../lib/backtestingRealtime";
 import { PATHS, SECTION_SLUGS, parsePath, sessionPath, tradePath } from "../routes";
 
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -45,7 +46,12 @@ export default memo(function Backtesting({ G, lang, TradeForm, Avatar, avatar, a
   // Los callbacks que reciben los hijos memoizados leen la ubicación vigente de `here` y no cambian de identidad.
   const openTrade = useCallback(t => { const id = parsePath(here.current.pathname).sessionId; go(tradePath(id, t.id), { state:{ from:sessionPath(id, "journal") } }); }, [go]);
   // Cada trade recorrido es una entrada del historial (Atrás/Adelante funcionan); «hops» permite volver al Journal de una vez.
-  const goTrade = useCallback(id => { const l = here.current; go(tradePath(parsePath(l.pathname).sessionId, id) + l.search, { state:{ ...l.state, hops:(l.state?.hops || 0) + 1, pxDepth:0 } }); }, [go]);
+  // `scrollY`: al retroceder con la transición continua se aterriza al final del documento anterior (donde estaba la capa).
+  const goTrade = useCallback((id, scrollY = 0) => {
+    const l = here.current, sid = parsePath(l.pathname).sessionId;
+    if (scrollY > 0) presetView(`${sid}:trade:${id}:${new URLSearchParams(l.search).get("tab") || "data"}`, scrollY);
+    go(tradePath(sid, id) + l.search, { state:{ ...l.state, hops:(l.state?.hops || 0) + 1, pxDepth:0 } });
+  }, [go]);
   const closeTrade = useCallback(() => { const l = here.current, jp = sessionPath(parsePath(l.pathname).sessionId, "journal"), st = l.state; if (st?.from === jp) go(-1 - (st.pxDepth || 0) - (st.hops || 0)); else go(jp, { replace:true }); }, [go]);
   const setDocTab = useCallback(id => { const l = here.current; go(l.pathname + (id === "data" ? "" : `?tab=${id}`), { replace:true, state:l.state }); }, [go]);
   const openSession = id => go(sessionPath(id), { state:{ from:PATHS.backtesting } });
@@ -53,6 +59,10 @@ export default memo(function Backtesting({ G, lang, TradeForm, Avatar, avatar, a
   const toList = () => location.state?.from === PATHS.backtesting ? go(-1) : go(PATHS.backtesting, { replace:true });
   const [form, setForm] = useState(null);       // null = cerrado
   const [removing, setRemoving] = useState(null);
+
+  // Sincronización en tiempo real: una sola suscripción para toda la sección, también mientras está oculta (así al volver los
+  // datos ya están al día). Se libera al desmontarse Backtesting.
+  useEffect(() => startBacktestingRealtime(), []);
 
   // Scroll: una posición por vista (lista, Rules, Journal, cada pestaña de cada trade). Ver lib/viewScroll.
   useViewScroll(active ? (!openId ? "list" : tradeId ? `${openId}:trade:${tradeId}:${docTab}` : `${openId}:${section}`) : null);
@@ -107,7 +117,7 @@ export default memo(function Backtesting({ G, lang, TradeForm, Avatar, avatar, a
   }
   const replace = row => sessionsRes.update(SESSIONS, l => [row, ...l.filter(s => s.id !== row.id)]);
 
-  function save(e) {
+  async function save(e) {
     e.preventDefault();
     const f = { ...form, end_date: form.to_present ? null : form.end_date };
     if (["name","trading_system","system_version","asset"].some(k => !f[k].trim()) || !f.start_date || (!f.to_present && !f.end_date))
@@ -123,6 +133,10 @@ export default memo(function Backtesting({ G, lang, TradeForm, Avatar, avatar, a
     if (capital) f.initial_capital = Number(capital);
     else if (f.id && list.find(s => s.id === f.id)?.initial_capital !== undefined) f.initial_capital = null;
     else delete f.initial_capital;
+    // La sesión cambió en otro dispositivo desde que se abrió el formulario: no se pisa sin avisar.
+    const cur = f.id && sessionsRes.get(SESSIONS).data?.find(s => s.id === f.id);
+    if (cur && formBase.current?.updated_at && cur.updated_at !== formBase.current.updated_at
+      && !(await confirmAction({ title:L("Esta sesión cambió en otro dispositivo","This session changed on another device"), message:L("Si guardas ahora, tus cambios sustituirán a los que se hicieron allí.","If you save now, your changes will replace the ones made there."), confirmLabel:L("Guardar y sobrescribir","Save and overwrite") }))) return;
     mutate(f.id ? api.updateSession(f.id, f) : api.createSession(f), row => { replace(row); dropDraft(formKey(f)); setForm(null); });
   }
 
