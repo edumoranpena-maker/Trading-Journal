@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useOverlay } from "../../lib/overlays";
 
 // Modal con los trades de un día del calendario. `ui` trae tokens y helpers de App.
@@ -8,9 +9,11 @@ export default function DayModal({ date, title, trades, onClose, onAdd, onOpenTr
   useEffect(() => {
     const onKey = e => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+    // Bloquea el scroll del fondo y lo devuelve tal cual al cerrar.
+    const html = document.documentElement, body = document.body;
+    const prev = { h:html.style.overflow, b:body.style.overflow };
+    html.style.overflow = "hidden"; body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); html.style.overflow = prev.h; body.style.overflow = prev.b; };
   }, [onClose]);
 
   const list = [...trades].sort((a, b) => (a.hora || "").localeCompare(b.hora || ""));
@@ -18,7 +21,8 @@ export default function DayModal({ date, title, trades, onClose, onAdd, onOpenTr
   const pnl = exec.reduce((s, t) => s + t.pnl, 0);
   const rr = exec.reduce((s, t) => s + (Number(t.rr) || 0), 0);
 
-  return (
+  // Portal al body: un ancestro con transform (animación fade-up de la pestaña) rompería el position:fixed.
+  return createPortal(
     <div className="scrim" onClick={e => { if (e.target === e.currentTarget) onClose(); }}
       style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.7)", zIndex:200, display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
       <div role="dialog" aria-modal="true" aria-label={title}
@@ -60,6 +64,7 @@ export default function DayModal({ date, title, trades, onClose, onAdd, onOpenTr
             style={{ background:G.accentDim, color:G.accent, border:`1px solid ${G.accent}55`, borderRadius:8, padding:"9px 18px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 }}>+ Agregar Trade</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
