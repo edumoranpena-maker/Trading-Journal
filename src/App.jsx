@@ -2238,8 +2238,8 @@ function TradeTable({ trades, onDelete, onEdit, showDelete=true, stacked=false }
         </div>
       )}
 
-      <table style={{ width:"100%", borderCollapse:"collapse", fontSize:11 }}>
-        <thead><tr style={{ borderBottom:`1px solid ${G.border}` }}>{(stacked?["Fecha / Hora","Activo / Mercado","Sesión","Cap","P&L / R","Ejec","Setup","Valid","Confluencias","Mental","Acciones"]:["Fecha","Hora","Activo","Sesión","Cap","R:R","P&L","Ejec","Setup","Valid","Confluencias","Mental","Link",...(showDelete?[""]:[])]).map(h=><th key={h} style={{padding:"7px 10px",textAlign:"left",color:G.textSec,fontWeight:400,fontSize:9,letterSpacing:"0.1em",textTransform:"uppercase",whiteSpace:"nowrap",...(h==="Acciones"?{position:"sticky",right:0,background:G.surface}:{})}}>{h}</th>)}</tr></thead>
+      <table style={{ width:"100%", borderCollapse:"collapse", fontSize:11, ...(stacked?{minWidth:880}:{}) }}>
+        <thead><tr style={{ borderBottom:`1px solid ${G.border}` }}>{(stacked?["Fecha / Hora","Activo / Mercado","Sesión","Cap","P&L / R","Ejec","Setup","Valid","Confluencias","Mental","Acciones"]:["Fecha","Hora","Activo","Sesión","Cap","R:R","P&L","Ejec","Setup","Valid","Confluencias","Mental","Link",...(showDelete?[""]:[])]).map(h=><th key={h} style={{padding:"7px 10px",textAlign:"left",color:G.textSec,fontWeight:400,fontSize:9,letterSpacing:"0.1em",textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>)}</tr></thead>
         <tbody>
           {trades.map(t=>(
             <tr key={t.id} className="rh" style={{ borderBottom:`1px solid ${G.border}`, transition:"background 0.1s" }}>
@@ -2256,7 +2256,7 @@ function TradeTable({ trades, onDelete, onEdit, showDelete=true, stacked=false }
               <td style={{padding:"8px 10px"}}><div style={{display:"flex",gap:4,flexWrap:"wrap"}}>{(t.confluencias||[]).map(c=><span key={c} style={{fontSize:9,background:G.blueDim,color:G.blue,borderRadius:10,padding:"1px 7px",border:`1px solid ${G.blue}33`,whiteSpace:"nowrap"}}>{c}</span>)}</div></td>
               <td style={{padding:"8px 10px"}}><MentalStateChip val={t.estado_mental||"—"}/></td>
               {stacked ? (
-                <td style={{padding:"8px 6px",position:"sticky",right:0,background:G.surface}}>
+                <td style={{padding:"8px 6px"}}>
                   <div style={{display:"flex",alignItems:"center",gap:2}}>
                     {t.link?<a href={t.link} target="_blank" rel="noreferrer" aria-label="Link" style={{fontSize:11,textDecoration:"none",padding:4}}>🔗</a>:<span style={{color:G.textMuted,padding:4}}>—</span>}
                     {onEdit&&<button onClick={()=>onEdit(t)} aria-label="Editar" style={{background:"none",border:"none",color:G.textSec,cursor:"pointer",fontSize:12,padding:4}}>✎</button>}
@@ -4656,7 +4656,7 @@ export default function App() {
             })()}
             <div style={{ display:"grid", gap:14, marginBottom:14 }}>{calMonths.map(({y,m}) => <TradingCalendar key={`${y}-${m}`} trades={filteredTrades} viewYear={y} viewMonth={m} hideNav onDayClick={setDayOpen}/>)}</div>
             <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18 }}>
-              <TradesToolbar trades={periodTrades} G={G}>{shown => (<>
+              <TradesToolbar trades={periodTrades} G={G} Icon={Icon}>{shown => (<>
                 <TradeTable stacked trades={shown} onDelete={deleteTrade} onEdit={t=>{setEditTrade(t);setAddOpen(false);window.scrollTo({top:0,behavior:'smooth'});}} showDelete={true}/>
                 {!shown.length && (
                   <div style={{ textAlign:"center", padding:"28px 0", color:G.textMuted, fontSize:12 }}>
