@@ -25,7 +25,7 @@ create table if not exists trades (
   -- Setup classification
   setup          text        not null,
   ejecutado      boolean     not null default true,
-  validez        smallint    not null default 3 check (validez between 1 and 4),
+  validez        smallint    not null default 4 check (validez between 1 and 5),   -- estrellas
   confluencias   text[]      not null default '{}',
 
   -- Psychology & context
@@ -160,7 +160,7 @@ insert into user_config (clave, valor, descripcion) values
   ('capital_inicial',  '10000',         'Capital base para cálculos'),
   ('moneda',           '"USD"',         'Moneda base'),
   ('min_sample_req',   '6',             'Mínimo de trades válidos por mes'),
-  ('validez_minima',   '3',             'Validez mínima para Min.Sample'),
+  ('validez_minima',   '4',             'Validez mínima (estrellas) para Min.Sample'),
   ('tema',             '"dark"',        'Tema de la UI')
 on conflict (clave) do nothing;
 
