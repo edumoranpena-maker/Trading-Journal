@@ -65,6 +65,9 @@ export function useViewScroll(key) {
   useLayoutEffect(() => (key ? enterView(key) : undefined), [key]);
 }
 
+// Fija de antemano la posición con la que se abrirá una vista (p. ej. el final del documento anterior al retroceder).
+export function presetView(key, y) { mem.delete(key); mem.set(key, Math.round(y)); }
+
 // Olvida las posiciones de las vistas cuyo nombre empieza por `prefix` (p. ej. al cerrar un documento).
 export function forgetViews(prefix) {
   [...mem.keys()].filter(k => k.startsWith(prefix)).forEach(k => mem.delete(k));
