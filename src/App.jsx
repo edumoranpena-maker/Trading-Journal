@@ -757,6 +757,7 @@ import { captureNode, downloadCanvasPNG, canvasesToPDF, reportFileName } from ".
 import Backtesting from "./components/Backtesting";
 import DayModal from "./components/trades/DayModal";
 import TradesToolbar from "./components/trades/TradesToolbar";
+import { VALID_MIN_STARS } from "./lib/validity";
 import { useLocation, useNavigate } from "react-router";
 import { PATHS, parsePath } from "./routes";
 import { useOverlay, useOverlayHost } from "./lib/overlays";
@@ -1081,40 +1082,40 @@ function mkT(id,date,hora,pair,sesion,capital,rr,setup,ejecutado,validez,conflue
   return { id, date, hora, pair, mercado: detectMercado(pair), sesion, capital, rr, pnl, setup, ejecutado, validez, confluencias, estado_mental, link: "", notas: "", tags: [] };
 }
 const SAMPLE = [
-  mkT(1,"2026-01-06","08:15","EUR/USD","Londres",100,2.1,"IOF",true,4,["Candle Bias","Daily Cycle"],"Enfocado"),
-  mkT(2,"2026-01-08","10:00","XAU/USD","New York",120,-1,"Mitigación",true,3,["Daily Cycle"],"Disciplinado"),
-  mkT(3,"2026-01-09","09:45","GBP/USD","Londres",80,1.8,"Pullback",true,4,["Candle Bias"],"Disciplinado"),
-  mkT(4,"2026-01-13","08:30","DAX","Londres",150,-1,"EOF",true,2,["Candle Bias"],"Impaciente/FOMO"),
-  mkT(5,"2026-01-14","11:00","EUR/USD","New York",100,0,"LQ Pool",true,3,["Candle Bias","Daily Cycle"],"Inseguro"),
-  mkT(6,"2026-01-15","14:00","CL/USD","New York",100,0,"Continuación Interna",false,2,["Daily Cycle"],"Temeroso"),
-  mkT(7,"2026-01-20","09:00","GBP/USD","Londres",90,2.5,"IOF",true,4,["Candle Bias","Daily Cycle"],"Confiado"),
-  mkT(8,"2026-01-22","13:30","XAG/USD","New York",100,-1,"EOF",true,3,["Daily Cycle"],"Vengativo"),
-  mkT(9,"2026-02-03","09:15","EUR/USD","Londres",100,1.9,"Pullback",true,4,["Candle Bias"],"Enfocado"),
-  mkT(10,"2026-02-04","10:30","XAU/USD","New York",130,2.8,"Mitigación",true,4,["Candle Bias","Daily Cycle"],"Confiado"),
-  mkT(11,"2026-02-05","08:45","DAX","Londres",120,-1,"LQ Pool",true,2,["Daily Cycle"],"Frustrado"),
-  mkT(12,"2026-02-10","12:00","GBP/JPY","Overlap (Lon/NY)",100,0,"IOF",true,3,["Candle Bias"],"Inseguro"),
-  mkT(13,"2026-02-11","15:00","CL/USD","New York",100,0,"EOF",false,2,["Daily Cycle"],"Temeroso"),
-  mkT(14,"2026-02-17","09:30","EUR/USD","Londres",100,2.2,"Continuación Interna",true,4,["Candle Bias","Daily Cycle"],"Disciplinado"),
-  mkT(15,"2026-02-18","11:15","XAU/USD","New York",150,-1,"Pullback",true,3,["Daily Cycle"],"Impaciente/FOMO"),
-  mkT(16,"2026-03-03","08:00","DAX","Londres",120,1.7,"IOF",true,3,["Candle Bias"],"Disciplinado"),
-  mkT(17,"2026-03-04","10:45","EUR/USD","New York",100,-1,"EOF",true,2,["Daily Cycle"],"Frustrado"),
-  mkT(18,"2026-03-05","13:00","XAG/USD","New York",80,3.1,"LQ Pool",true,4,["Candle Bias","Daily Cycle"],"Confiado"),
-  mkT(19,"2026-03-10","09:20","GBP/USD","Londres",100,0,"Mitigación",true,3,["Candle Bias"],"Inseguro"),
-  mkT(20,"2026-03-11","14:30","CL/USD","New York",110,0,"Continuación Interna",false,2,["Daily Cycle"],"Evitativo/Distraído"),
-  mkT(21,"2026-03-16","09:00","EUR/USD","Londres",100,2.0,"Pullback",true,4,["Candle Bias","Daily Cycle"],"Paciente"),
-  mkT(22,"2026-03-17","11:30","XAU/USD","New York",130,-1,"IOF",true,3,["Candle Bias"],"Disciplinado"),
-  mkT(23,"2026-04-01","08:30","DAX","Londres",120,1.5,"EOF",true,3,["Candle Bias"],"Selectivo"),
-  mkT(24,"2026-04-02","10:00","EUR/USD","New York",100,-1,"LQ Pool",true,2,["Daily Cycle"],"Impaciente/FOMO"),
-  mkT(25,"2026-04-03","09:45","XAU/USD","New York",150,2.4,"IOF",true,4,["Candle Bias","Daily Cycle"],"Confiado"),
-  mkT(26,"2026-04-07","08:15","GBP/USD","Londres",100,0,"Mitigación",true,3,["Candle Bias"],"Temeroso"),
-  mkT(27,"2026-04-08","13:00","CL/USD","New York",100,-1,"Pullback",false,2,["Daily Cycle"],"Temeroso"),
-  mkT(28,"2026-04-09","09:00","DAX","Londres",120,2.6,"Continuación Interna",true,4,["Candle Bias","Daily Cycle"],"Enfocado"),
-  mkT(29,"2026-04-14","12:30","EUR/USD","Overlap (Lon/NY)",90,0,"EOF",false,2,["Candle Bias"],"Evitativo/Distraído"),
-  mkT(30,"2026-04-15","10:15","XAG/USD","New York",80,1.9,"IOF",true,3,["Daily Cycle"],"Paciente"),
-  mkT(31,"2026-04-22","09:30","GBP/USD","Londres",100,-1,"LQ Pool",true,3,["Candle Bias"],"Eufórico"),
-  mkT(32,"2026-04-28","11:00","XAU/USD","New York",150,2.2,"Pullback",true,4,["Candle Bias","Daily Cycle"],"Disciplinado"),
-  mkT(33,"2026-05-05","09:00","EUR/USD","Londres",100,2.1,"IOF",true,4,["Candle Bias","Daily Cycle"],"Confiado"),
-  mkT(34,"2026-05-06","10:30","XAU/USD","New York",130,-1,"Mitigación",true,3,["Daily Cycle"],"Neutral"),
+  mkT(1,"2026-01-06","08:15","EUR/USD","Londres",100,2.1,"IOF",true,5,["Candle Bias","Daily Cycle"],"Enfocado"),
+  mkT(2,"2026-01-08","10:00","XAU/USD","New York",120,-1,"Mitigación",true,4,["Daily Cycle"],"Disciplinado"),
+  mkT(3,"2026-01-09","09:45","GBP/USD","Londres",80,1.8,"Pullback",true,5,["Candle Bias"],"Disciplinado"),
+  mkT(4,"2026-01-13","08:30","DAX","Londres",150,-1,"EOF",true,3,["Candle Bias"],"Impaciente/FOMO"),
+  mkT(5,"2026-01-14","11:00","EUR/USD","New York",100,0,"LQ Pool",true,4,["Candle Bias","Daily Cycle"],"Inseguro"),
+  mkT(6,"2026-01-15","14:00","CL/USD","New York",100,0,"Continuación Interna",false,3,["Daily Cycle"],"Temeroso"),
+  mkT(7,"2026-01-20","09:00","GBP/USD","Londres",90,2.5,"IOF",true,5,["Candle Bias","Daily Cycle"],"Confiado"),
+  mkT(8,"2026-01-22","13:30","XAG/USD","New York",100,-1,"EOF",true,4,["Daily Cycle"],"Vengativo"),
+  mkT(9,"2026-02-03","09:15","EUR/USD","Londres",100,1.9,"Pullback",true,5,["Candle Bias"],"Enfocado"),
+  mkT(10,"2026-02-04","10:30","XAU/USD","New York",130,2.8,"Mitigación",true,5,["Candle Bias","Daily Cycle"],"Confiado"),
+  mkT(11,"2026-02-05","08:45","DAX","Londres",120,-1,"LQ Pool",true,3,["Daily Cycle"],"Frustrado"),
+  mkT(12,"2026-02-10","12:00","GBP/JPY","Overlap (Lon/NY)",100,0,"IOF",true,4,["Candle Bias"],"Inseguro"),
+  mkT(13,"2026-02-11","15:00","CL/USD","New York",100,0,"EOF",false,3,["Daily Cycle"],"Temeroso"),
+  mkT(14,"2026-02-17","09:30","EUR/USD","Londres",100,2.2,"Continuación Interna",true,5,["Candle Bias","Daily Cycle"],"Disciplinado"),
+  mkT(15,"2026-02-18","11:15","XAU/USD","New York",150,-1,"Pullback",true,4,["Daily Cycle"],"Impaciente/FOMO"),
+  mkT(16,"2026-03-03","08:00","DAX","Londres",120,1.7,"IOF",true,4,["Candle Bias"],"Disciplinado"),
+  mkT(17,"2026-03-04","10:45","EUR/USD","New York",100,-1,"EOF",true,3,["Daily Cycle"],"Frustrado"),
+  mkT(18,"2026-03-05","13:00","XAG/USD","New York",80,3.1,"LQ Pool",true,5,["Candle Bias","Daily Cycle"],"Confiado"),
+  mkT(19,"2026-03-10","09:20","GBP/USD","Londres",100,0,"Mitigación",true,4,["Candle Bias"],"Inseguro"),
+  mkT(20,"2026-03-11","14:30","CL/USD","New York",110,0,"Continuación Interna",false,3,["Daily Cycle"],"Evitativo/Distraído"),
+  mkT(21,"2026-03-16","09:00","EUR/USD","Londres",100,2.0,"Pullback",true,5,["Candle Bias","Daily Cycle"],"Paciente"),
+  mkT(22,"2026-03-17","11:30","XAU/USD","New York",130,-1,"IOF",true,4,["Candle Bias"],"Disciplinado"),
+  mkT(23,"2026-04-01","08:30","DAX","Londres",120,1.5,"EOF",true,4,["Candle Bias"],"Selectivo"),
+  mkT(24,"2026-04-02","10:00","EUR/USD","New York",100,-1,"LQ Pool",true,3,["Daily Cycle"],"Impaciente/FOMO"),
+  mkT(25,"2026-04-03","09:45","XAU/USD","New York",150,2.4,"IOF",true,5,["Candle Bias","Daily Cycle"],"Confiado"),
+  mkT(26,"2026-04-07","08:15","GBP/USD","Londres",100,0,"Mitigación",true,4,["Candle Bias"],"Temeroso"),
+  mkT(27,"2026-04-08","13:00","CL/USD","New York",100,-1,"Pullback",false,3,["Daily Cycle"],"Temeroso"),
+  mkT(28,"2026-04-09","09:00","DAX","Londres",120,2.6,"Continuación Interna",true,5,["Candle Bias","Daily Cycle"],"Enfocado"),
+  mkT(29,"2026-04-14","12:30","EUR/USD","Overlap (Lon/NY)",90,0,"EOF",false,3,["Candle Bias"],"Evitativo/Distraído"),
+  mkT(30,"2026-04-15","10:15","XAG/USD","New York",80,1.9,"IOF",true,4,["Daily Cycle"],"Paciente"),
+  mkT(31,"2026-04-22","09:30","GBP/USD","Londres",100,-1,"LQ Pool",true,4,["Candle Bias"],"Eufórico"),
+  mkT(32,"2026-04-28","11:00","XAU/USD","New York",150,2.2,"Pullback",true,5,["Candle Bias","Daily Cycle"],"Disciplinado"),
+  mkT(33,"2026-05-05","09:00","EUR/USD","Londres",100,2.1,"IOF",true,5,["Candle Bias","Daily Cycle"],"Confiado"),
+  mkT(34,"2026-05-06","10:30","XAU/USD","New York",130,-1,"Mitigación",true,4,["Daily Cycle"],"Neutral"),
 ];
 
 // ─── Mental States ────────────────────────────────────────────────────────────
@@ -1396,7 +1397,7 @@ function ExecutionAlignment({ analTrades, G }) {
   const chartW = W - PAD.l - PAD.r;
   const chartH = H - PAD.t - PAD.b;
 
-  const sysT  = useMemo(() => [...analTrades.filter(t => t.validez >= 3)].sort((a,b) => new Date(a.date) - new Date(b.date)), [analTrades]);
+  const sysT  = useMemo(() => [...analTrades.filter(t => t.validez>=VALID_MIN_STARS)].sort((a,b) => new Date(a.date) - new Date(b.date)), [analTrades]);
   const execT = useMemo(() => [...analTrades.filter(t => t.ejecutado)].sort((a,b) => new Date(a.date) - new Date(b.date)), [analTrades]);
 
   const { allPoints, sysTotalR, execTotalR } = useMemo(() => {
@@ -1742,13 +1743,13 @@ function ExecSequence({ trades, year, month }) {
   }).sort((a,b) => new Date(a.date)-new Date(b.date));
 
   const executed   = monthAll.filter(t => t.ejecutado);
-  const missedValid= monthAll.filter(t => !t.ejecutado && t.validez>=3);
-  const invalidExec= monthAll.filter(t => t.ejecutado && t.validez<3);
+  const missedValid= monthAll.filter(t => !t.ejecutado && t.validez>=VALID_MIN_STARS);
+  const invalidExec= monthAll.filter(t => t.ejecutado && t.validez<VALID_MIN_STARS);
 
   const { theme } = useContext(SettingsCtx);
 
-  const validCount = monthAll.filter(t=>t.validez>=3&&t.ejecutado).length;
-  const achieved   = monthAll.filter(t=>t.validez>=3).length >= 6;
+  const validCount = monthAll.filter(t=>t.validez>=VALID_MIN_STARS&&t.ejecutado).length;
+  const achieved   = monthAll.filter(t=>t.validez>=VALID_MIN_STARS).length >= 6;
 
   const beCol = theme === "light" ? "#6b7280" : "#e8edf8";
   const resC  = r => r==="Win"?G.accent:r==="Loss"?G.red:r==="BE"?beCol:G.border;
@@ -1757,7 +1758,7 @@ function ExecSequence({ trades, year, month }) {
 
   // Build display list: executed + missed valid, sorted by date
   const allDisplay = [
-    ...executed.map(t => ({ t, type: t.validez>=3 ? "exec_valid" : "exec_invalid" })),
+    ...executed.map(t => ({ t, type: t.validez>=VALID_MIN_STARS ? "exec_valid" : "exec_invalid" })),
     ...missedValid.map(t => ({ t, type: "missed" })),
   ].sort((a,b) => new Date(a.t.date)-new Date(b.t.date));
 
@@ -2252,7 +2253,7 @@ function TradeTable({ trades, onDelete, onEdit, showDelete=true, stacked=false }
               <td style={{padding:"8px 10px",fontWeight:500,color:tradeVisualColor(t.rr),whiteSpace:"nowrap"}}>{stacked?<>{fmtMoneyTrade(t.pnl)}<div style={{fontSize:10,fontWeight:400,marginTop:2}}>{fmtR(t.rr)}</div></>:fmtD(t.pnl)}</td>
               <td style={{padding:"8px 10px",textAlign:"center"}}>{t.ejecutado?<span style={{color:G.accent,fontSize:13}}>✓</span>:<span style={{color:G.textMuted,fontSize:13}}>—</span>}</td>
               <td style={{padding:"8px 10px"}}><SetupChip setup={t.setup}/></td>
-              <td style={{padding:"8px 10px"}}><ValidityDots n={t.validez}/></td>
+              <td style={{padding:"8px 10px"}}><ValidityStars G={G} value={Number(t.validez)||0} size={12}/></td>
               <td style={{padding:"8px 10px"}}><div style={{display:"flex",gap:4,flexWrap:"wrap"}}>{(t.confluencias||[]).map(c=><span key={c} style={{fontSize:9,background:G.blueDim,color:G.blue,borderRadius:10,padding:"1px 7px",border:`1px solid ${G.blue}33`,whiteSpace:"nowrap"}}>{c}</span>)}</div></td>
               <td style={{padding:"8px 10px"}}><MentalStateChip val={t.estado_mental||"—"}/></td>
               {stacked ? (
@@ -2292,7 +2293,7 @@ function sessionAt(hora) {
 function TradeForm({ initial, onSave, onCancel, backtest, saving, draftId }) {
   const { T } = useContext(SettingsCtx);
   const todayISO = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
-  const empty = { date: todayISO, hora:"09:30", pair:"", sesion:"New York", capital:"", rr:"", setup:"IOF", ejecutado:true, validez:3, confluencias:[], estado_mental:"", link:"", direction:null };
+  const empty = { date: todayISO, hora:"09:30", pair:"", sesion:"New York", capital:"", rr:"", setup:"IOF", ejecutado:true, validez:backtest?3:4, confluencias:[], estado_mental:"", link:"", direction:null };
   // Merge, not replace: `initial` can now be a PARTIAL object (e.g. just
   // { link: postUrl } when opened via Registrar from a Post — see
   // App.jsx's TradeForm render site) as well as the full trade object the
@@ -2325,7 +2326,7 @@ finish(onSave({...f, pair:f.pair.trim(), hora:f.hora||null, modelo:(f.modelo||""
 }
 function submit(){if(backtest){submitBacktest();return;}if(!f.date||!f.pair||f.capital===""||f.rr==="")return;const capital=parseFloat(f.capital),rr=parseFloat(f.rr);if(isNaN(capital)||isNaN(rr))return;const pnl=parseFloat((rr*capital).toFixed(2));finish(onSave({...f,capital,rr,pnl,mercado:detectMercado(f.pair),id:f.id||Date.now()}));}
   const vc = backtest ? (f.validez <= 2 ? [G.red, G.redDim] : [G.accent, G.accentDim]) : [G.blue, G.blueDim];
-const validezField = (<div><label style={lbl}>{T("Validez")} — <span style={{color:vc[0]}}>{f.validez}/4</span></label><div style={{display:"flex",gap:5,paddingTop:2}}>{[1,2,3,4].map(n=><button key={n} onClick={()=>setF(p=>({...p,validez:n}))} style={{flex:1,padding:"7px 0",background:n<=f.validez?vc[1]:G.bg,border:`1px solid ${n<=f.validez?vc[0]:G.border}`,borderRadius:5,color:n<=f.validez?vc[0]:G.textSec,cursor:"pointer",fontSize:11}}>{n}</button>)}</div></div>);
+const validezField = (<div><label style={lbl}>{T("Validez")} — <span style={{color:G.yellow}}>{Number(f.validez)||0}/5</span></label><div style={{paddingTop:2}}><ValidityStars G={G} value={Number(f.validez)||0} onChange={n=>setF(p=>({...p,validez:n}))}/></div></div>);
 const btValidezField = (<div style={{ gridColumn:"span 2" }}><label style={lbl}>{T("Validez")} — <span style={{color:isValidModel(f.validez)?G.accent:G.red}}>{isValidModel(f.validez)?"Modelo válido":"Modelo no válido"}</span></label><ValidityStars G={G} size={22} value={f.validez} onChange={n=>setF(p=>({...p,validez:n}))}/></div>);   // solo Backtesting
 const confField = (<div><label style={lbl}>{T("Confluencias")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{["Candle Bias","Daily Cycle"].map(c=>{const sel=f.confluencias.includes(c);return(<button key={c} onClick={()=>toggleConf(c)} style={{flex:1,padding:"7px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:9,fontFamily:G.fontMono,lineHeight:1.3}}>{c}</button>);})}</div></div>);
 const dirColor = v => backtest ? (v === "long" ? [G.accent, G.accentDim] : [G.red, G.redDim]) : [G.blue, G.blueDim];
@@ -2909,7 +2910,7 @@ function EconomicCalendar() {
 // ─────────────────────────────────────────────────────────────────────────────
 // ─── DATA EXPORT / IMPORT ────────────────────────────────────────────────────
 
-const BACKUP_VERSION = "1.0";
+const BACKUP_VERSION = "2.0";   // 2.0: validez en estrellas (1.0 la guardaba en puntos)
 const TRADE_FIELDS = ["id","date","hora","pair","sesion","mercado","setup","validez","confluencias","ejecutado","capital","rr","pnl","estado_mental","link","notas"];
 
 // Some fields may come from Supabase with different column names — resolve the actual value
@@ -3050,7 +3051,7 @@ const DASHBOARD_FIELDS = [
   { key:"pnl",          label:"P&L ($)",       required:false, hint:"" },
   { key:"capital",      label:"Risk / Capital",required:false, hint:"" },
   { key:"ejecutado",    label:"Executed",      required:false, hint:"true/false or Yes/No" },
-  { key:"validez",      label:"Validez",       required:false, hint:"1-4" },
+  { key:"validez",      label:"Validez",       required:false, hint:"1-5 estrellas" },
   { key:"confluencias", label:"Confluencias",  required:false, hint:"" },
   { key:"estado_mental", label:"Mental State",  required:false, hint:"" },
   { key:"link",         label:"Link",          required:false, hint:"" },
@@ -3093,7 +3094,7 @@ function applyMapping(rows, mapping) {
     if (setupStr.includes("sessions cycle")||setupStr.includes("daily cycle"))
       if (!confluencias.includes("Daily Cycle")) confluencias.push("Daily Cycle");
 
-    const validez = mapped.validez ? (Number(mapped.validez)||3) : (Math.random()<0.5?3:4);
+    const validez = mapped.validez ? Math.min(5, Number(mapped.validez)||4) : (Math.random()<0.5?4:5);
 
     return {
       id:          `imp_${Date.now()}_${Math.random().toString(36).slice(2,7)}`,
@@ -3126,7 +3127,9 @@ function parseImportFile(file) {
         try {
           const parsed = JSON.parse(e.target.result);
           // Support both raw array and versioned backup
-          const raw = Array.isArray(parsed) ? parsed : (parsed.trades || []);
+          let raw = Array.isArray(parsed) ? parsed : (parsed.trades || []);
+          // Respaldo antiguo (versión 1.0 o sin versión): validez en puntos → estrellas (+1).
+          if (!Array.isArray(parsed) && parsed.version !== "2.0") raw = raw.map(t => Number(t.validez) > 0 ? { ...t, validez:Number(t.validez) + 1 } : t);
           if (!raw.length) return reject(new Error("El archivo JSON no contiene trades"));
           resolve({ trades: normalizeImport(raw), source: "json" });
         } catch { reject(new Error("JSON inválido o corrupto")); }
@@ -3229,8 +3232,8 @@ function normalizeNotionRow(r) {
   if (setupStr.includes("htf bias") || setupStr.includes("candle bias"))    confluencias.push("Candle Bias");
   if (setupStr.includes("sessions cycle") || setupStr.includes("daily cycle")) confluencias.push("Daily Cycle");
 
-  // validez: 3 or 4 randomly for all trades (executed or not)
-  const validez = Math.random() < 0.5 ? 3 : 4;
+  // validez (estrellas): 4 or 5 randomly for all trades (executed or not)
+  const validez = Math.random() < 0.5 ? 4 : 5;
 
   return {
     id:           `notion_${r.date||""}_${r.pair||""}_${Math.random().toString(36).slice(2,7)}`,
@@ -3271,7 +3274,7 @@ function normalizeImport(rows) {
     sesion:      r.sesion      || "London",
     mercado:     r.mercado     || detectMercado(r.pair||""),
     setup:       r.setup       || "Otro",
-    validez:     Number(r.validez)  || 1,
+    validez:     Math.min(5, Number(r.validez) || 1),
     confluencias:Array.isArray(r.confluencias)?r.confluencias:(r.confluencias||"").split("|").filter(Boolean),
     ejecutado:   r.ejecutado==="true"||r.ejecutado===true||r.ejecutado===1,
     capital:     parseFloat(r.capital)  || 0,
@@ -3309,10 +3312,10 @@ function buildMetricasReport(stats, trades, periodLabel) {
 
   // Execution sequence (sorted by date) — encoded as JSON for graphical rendering
   const sorted = [...exec].sort((a,b) => new Date(a.date) - new Date(b.date));
-  const validCount = sorted.filter(t => t.validez >= 3).length;
+  const validCount = sorted.filter(t => t.validez>=VALID_MIN_STARS).length;
   const seqData = sorted.map(t => {
     const r = getResult(t);
-    return `${t.pair}|${r==="Win"?"W":r==="Loss"?"L":"BE"}|${fmtR(t.rr)}${t.validez>=3?"✓":""}`;
+    return `${t.pair}|${r==="Win"?"W":r==="Loss"?"L":"BE"}|${fmtR(t.rr)}${t.validez>=VALID_MIN_STARS?"✓":""}`;
   });
   const seqLines = `[[SEQ:${seqData.join(",")}]]`;
 
@@ -3359,7 +3362,7 @@ function buildMetricasReport(stats, trades, periodLabel) {
 - **Peor racha perdedora**: ${Math.abs(stats.worstStreak)} trades consecutivos
 
 ### Secuencia de resultados
-- **Trades ejecutados**: ${exec.length} · **Válidos (≥3)**: ${validCount}
+- **Trades ejecutados**: ${exec.length} · **Válidos (≥4★)**: ${validCount}
 ${seqLines || "- Sin datos suficientes"}
 
 ### Rendimiento por Sesión
@@ -3377,8 +3380,8 @@ function buildEdgeReport(stats, trades, periodLabel) {
   const bes     = exec.filter(t => getResult(t) === "BE");
   const nonExec = trades.filter(t => !t.ejecutado);
 
-  // Setups válidos = validez >= 3
-  const validSetups  = trades.filter(t => t.validez >= 3);
+  // Setups válidos = validez>=VALID_MIN_STARS
+  const validSetups  = trades.filter(t => t.validez>=VALID_MIN_STARS);
   const validExec    = validSetups.filter(t => t.ejecutado);
   const validNonExec = validSetups.filter(t => !t.ejecutado);
 
@@ -3418,7 +3421,7 @@ function buildEdgeReport(stats, trades, periodLabel) {
   return `## EDGE REALIZATION REPORT — ${periodLabel}
 
 ### Setups & Ejecución
-- **Setups válidos (validez ≥ 3)**: ${validSetups.length} (${validExec.length} ejecutados · ${validNonExec.length} no ejecutados)
+- **Setups válidos (validez ≥ 4★)**: ${validSetups.length} (${validExec.length} ejecutados · ${validNonExec.length} no ejecutados)
 - **Ejecutados (total período)**: ${exec.length}
 - **No ejecutados (total período)**: ${nonExec.length}
 - **Execution Rate (sobre válidos)**: ${execRateValid}%
@@ -4309,8 +4312,8 @@ export default function App() {
 
   function groupByKey(arr,key,onlyExec=true){const m={};arr.filter(t=>onlyExec?t.ejecutado:true).forEach(t=>{const k=t[key]||"Otro";if(!m[k])m[k]={wins:0,losses:0,total:0,pnl:0,r:0};const r=getResult(t);if(r==="Win")m[k].wins++;else if(r==="Loss")m[k].losses++;m[k].total++;m[k].pnl+=t.pnl;m[k].r+=t.rr;});return Object.entries(m).sort(([,a],[,b])=>b.pnl-a.pnl).map(([label,d])=>({label,...d}));}
 
-  const confAnalysis=useMemo(()=>{const c={cb:{wins:0,losses:0,total:0,pnl:0,r:0},dc:{wins:0,losses:0,total:0,pnl:0,r:0},both:{wins:0,losses:0,total:0,pnl:0,r:0}};analTrades.filter(t=>t.validez>=3).forEach(t=>{const hasCB=(t.confluencias||[]).includes("Candle Bias");const hasDC=(t.confluencias||[]).includes("Daily Cycle");const add=key=>{const r=getSysResult(t);if(r==="Win")c[key].wins++;else if(r==="Loss")c[key].losses++;c[key].total++;c[key].pnl+=t.pnl;c[key].r+=t.rr;};if(hasCB&&hasDC){add("both");add("cb");add("dc");}else if(hasCB)add("cb");else if(hasDC)add("dc");});return[{label:"Candle Bias",...c.cb},{label:"Daily Cycle",...c.dc},{label:"Ambos",...c.both}].filter(d=>d.total>0);},[analTrades]);
-  const validAnalysis=useMemo(()=>[1,2,3,4].map(n=>{const vt=analTrades.filter(t=>t.validez===n);return{n,total:vt.length,wins:vt.filter(t=>getSysResult(t)==="Win").length,losses:vt.filter(t=>getSysResult(t)==="Loss").length,pnl:vt.reduce((s,t)=>s+t.pnl,0),r:vt.reduce((s,t)=>s+t.rr,0)};}).filter(d=>d.total>0),[analTrades]);
+  const confAnalysis=useMemo(()=>{const c={cb:{wins:0,losses:0,total:0,pnl:0,r:0},dc:{wins:0,losses:0,total:0,pnl:0,r:0},both:{wins:0,losses:0,total:0,pnl:0,r:0}};analTrades.filter(t=>t.validez>=VALID_MIN_STARS).forEach(t=>{const hasCB=(t.confluencias||[]).includes("Candle Bias");const hasDC=(t.confluencias||[]).includes("Daily Cycle");const add=key=>{const r=getSysResult(t);if(r==="Win")c[key].wins++;else if(r==="Loss")c[key].losses++;c[key].total++;c[key].pnl+=t.pnl;c[key].r+=t.rr;};if(hasCB&&hasDC){add("both");add("cb");add("dc");}else if(hasCB)add("cb");else if(hasDC)add("dc");});return[{label:"Candle Bias",...c.cb},{label:"Daily Cycle",...c.dc},{label:"Ambos",...c.both}].filter(d=>d.total>0);},[analTrades]);
+  const validAnalysis=useMemo(()=>[1,2,3,4,5].map(n=>{const vt=analTrades.filter(t=>t.validez===n);return{n,total:vt.length,wins:vt.filter(t=>getSysResult(t)==="Win").length,losses:vt.filter(t=>getSysResult(t)==="Loss").length,pnl:vt.reduce((s,t)=>s+t.pnl,0),r:vt.reduce((s,t)=>s+t.rr,0)};}).filter(d=>d.total>0),[analTrades]);
   const dayStats  =useMemo(()=>statsByDayOfWeek(trades),[trades]);
   const weekStats =useMemo(()=>statsByWeekOfMonth(trades),[trades]);
   const monthStats=useMemo(()=>statsByMonth(trades),[trades]);
@@ -4681,7 +4684,7 @@ export default function App() {
           // ── Executor metrics ────────────────────────────────────────────
           const atExec    = analTrades.filter(t=>t.ejecutado);
           const atNonExec = analTrades.filter(t=>!t.ejecutado);
-          const atValid   = analTrades.filter(t=>t.validez>=3);
+          const atValid   = analTrades.filter(t=>t.validez>=VALID_MIN_STARS);
           const atValidExec    = atValid.filter(t=>t.ejecutado);
           const atValidNonExec = atValid.filter(t=>!t.ejecutado);
 
@@ -4703,7 +4706,7 @@ export default function App() {
           const coiBigLoss  = coiLosers.length?Math.min(...coiLosers.map(t=>t.rr)):null;
 
           // Cost of Overtrading — all invalid trades executed
-          const cotTrades   = atExec.filter(t=>t.validez<3);
+          const cotTrades   = atExec.filter(t=>t.validez<VALID_MIN_STARS);
           const cotR        = cotTrades.reduce((s,t)=>s+t.rr,0);
           const cotCount    = cotTrades.length;
           const cotAvg      = cotCount>0?(cotR/cotCount).toFixed(2):"0.00";
@@ -4742,7 +4745,7 @@ export default function App() {
             </div>
             {/* Sistema KPI cards 2×3 */}
             {(()=>{
-              const sT   = analTrades.filter(t=>t.validez>=3);
+              const sT   = analTrades.filter(t=>t.validez>=VALID_MIN_STARS);
               const sW   = sT.filter(t=>getSysResult(t)==="Win");
               const sL   = sT.filter(t=>getSysResult(t)==="Loss");
               const sWL  = sW.length+sL.length;
@@ -4776,7 +4779,7 @@ export default function App() {
             })()}
             {/* Por Setup — horizontal bar chart, full width */}
             {(()=>{
-              const sysT = analTrades.filter(t=>t.validez>=3);
+              const sysT = analTrades.filter(t=>t.validez>=VALID_MIN_STARS);
               const setupMap = {};
               sysT.forEach(t=>{
                 const k = t.setup||"Otro";
@@ -4887,7 +4890,7 @@ export default function App() {
                   {(()=>{
                     const valMap = {};
                     analTrades.forEach(t=>{
-                      const k = t.validez||1;
+                      const k = Number(t.validez)>0 ? t.validez : 0;   // 0 = sin validez (no se mezcla con 1★)
                       if(!valMap[k]) valMap[k]={wins:0,losses:0,total:0,pnl:0,r:0};
                       const res = getSysResult(t);
                       if(res==="Win")  valMap[k].wins++;
@@ -4895,7 +4898,7 @@ export default function App() {
                       valMap[k].total++; valMap[k].pnl+=t.pnl; valMap[k].r+=t.rr;
                     });
                     const rows = Object.entries(valMap).map(([n,d])=>({
-                      label:`${n} Checks`, n:parseInt(n), wins:d.wins, losses:d.losses,
+                      label:parseInt(n)>0?`${n}★`:"Sin validez", n:parseInt(n), wins:d.wins, losses:d.losses,
                       total:d.total, pnl:d.pnl, r:d.r,
                       wr:(d.wins+d.losses)>0?Math.round((d.wins/(d.wins+d.losses))*100):0
                     })).sort((a,b)=>b.wr-a.wr);
@@ -4928,7 +4931,7 @@ export default function App() {
             </div>
             {/* Expectancy by Time + System Insight */}
             {(()=>{
-              const sysT = analTrades.filter(t=>t.validez>=3);
+              const sysT = analTrades.filter(t=>t.validez>=VALID_MIN_STARS);
               const MARKETS = ["Índices","Forex","Commodities"];
 
               // Extract hour from trade (hora field "HH:MM" or "H:MM")
@@ -5112,7 +5115,7 @@ export default function App() {
 
             {/* System Insight — last element of Sistema section */}
             {(()=>{
-              const sysT2 = analTrades.filter(t=>t.validez>=3);
+              const sysT2 = analTrades.filter(t=>t.validez>=VALID_MIN_STARS);
               const sW2=sysT2.filter(t=>getSysResult(t)==="Win"),sL2=sysT2.filter(t=>getSysResult(t)==="Loss"),sWL2=sW2.length+sL2.length;
               const wr2=sWL2?(sW2.length/sWL2)*100:0,gW2=sW2.reduce((s,t)=>s+t.rr,0),gL2=Math.abs(sL2.reduce((s,t)=>s+t.rr,0));
               const pf2=gL2>0?gW2/gL2:null,exp2=sysT2.length?sysT2.reduce((s,t)=>s+t.rr,0)/sysT2.length:0;
@@ -5283,7 +5286,7 @@ export default function App() {
               if(!total) return null;
 
               // 1. Discipline: valid trades / total trades
-              const validT     = allT.filter(t=>t.validez>=3);
+              const validT     = allT.filter(t=>t.validez>=VALID_MIN_STARS);
               const discipline = Math.round((validT.length/total)*100);
 
               // 2. Trust: executed valid / total valid
@@ -5301,7 +5304,7 @@ export default function App() {
                 const prev=sorted[i-1], cur=sorted[i];
                 const prevR=getResult(prev);
                 if(prevR!=="Win"&&prevR!=="Loss") continue;
-                const isBad = !cur.ejecutado&&cur.validez>=3 || cur.ejecutado&&cur.validez<3;
+                const isBad = !cur.ejecutado&&cur.validez>=VALID_MIN_STARS || cur.ejecutado&&cur.validez<VALID_MIN_STARS;
                 if(prevR==="Win"){  postWinOpp++;  if(isBad) postWinBad++;  }
                 if(prevR==="Loss"){ postLossOpp++; if(isBad) postLossBad++; }
               }
@@ -5410,7 +5413,7 @@ export default function App() {
 
             {/* ── SECCIÓN 3: Sistema vs Ejecutor ── */}
             {(()=>{
-              const sysT  = analTrades.filter(t=>t.validez>=3);  // all valid setups
+              const sysT  = analTrades.filter(t=>t.validez>=VALID_MIN_STARS);  // all valid setups
               const execT = analTrades.filter(t=>t.ejecutado);   // all executed trades
 
               const calcMetrics = (ts, resultFn) => {
@@ -5606,7 +5609,7 @@ export default function App() {
                   <div style={{ padding:"14px 14px 8px", display:"flex", flexDirection:"column", gap:18 }}>
                     {!monthlySeqs.length && <div style={{color:G.textMuted,fontSize:11}}>Sin datos</div>}
                     {monthlySeqs.map(({label,trades:mt})=>{
-                      const count=mt.length,validCount=mt.filter(t=>t.validez>=3).length,achieved=validCount>=6;
+                      const count=mt.length,validCount=mt.filter(t=>t.validez>=VALID_MIN_STARS).length,achieved=validCount>=6;
                       const boxes=Math.max(10,count+(10-count%10===10?0:10-count%10));
                       const sorted=[...mt].sort((a,b)=>new Date(a.date)-new Date(b.date));
                       const resC=r=>r==="Win"?G.accent:r==="Loss"?G.red:r==="BE"?G.white:G.border;
@@ -5620,7 +5623,7 @@ export default function App() {
                           </div>
                           <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
                             {Array.from({length:boxes}).map((_,i)=>{
-                              const t=sorted[i],r=t?getResult(t):null,counts=t&&t.validez>=3;
+                              const t=sorted[i],r=t?getResult(t):null,counts=t&&t.validez>=VALID_MIN_STARS;
                               return(<div key={i} title={t?`${t.date} · ${t.pair} · ${r||"BE"}`:""} style={{width:24,height:24,borderRadius:"50%",background:r?resBg(r):G.surfaceAlt,border:`2px solid ${r?resC(r):G.border}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:8,color:r?resC(r):G.textMuted,fontWeight:500,flexShrink:0,boxShadow:counts&&r?`0 0 5px ${resC(r)}44`:"none",opacity:t&&!counts?0.4:1}}>{r==="Win"?"W":r==="Loss"?"L":r==="BE"?"B":""}</div>);
                             })}
                           </div>
@@ -5657,7 +5660,7 @@ export default function App() {
 
       {/* ── EXECUTION DETAILS BOTTOM SHEET ── */}
       {execDetails && (()=>{
-        const validT = analTrades.filter(t=>t.validez>=3);
+        const validT = analTrades.filter(t=>t.validez>=VALID_MIN_STARS);
         const execT  = analTrades.filter(t=>t.ejecutado);
 
         // Section 1: Execution Rate by Setup
@@ -5837,7 +5840,7 @@ export default function App() {
         <div onClick={()=>setValidezModal(null)} style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", zIndex:9900, display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
           <div onClick={e=>e.stopPropagation()} style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:24, width:"100%", maxWidth:300 }}>
             <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:16 }}>
-              <span style={{ fontSize:14, fontWeight:500, fontFamily:G.fontDisplay, color:G.textPrimary }}>Validez {validezModal.n}</span>
+              <span style={{ fontSize:14, fontWeight:500, fontFamily:G.fontDisplay, color:G.textPrimary, display:"flex", alignItems:"center", gap:8 }}>Validez {validezModal.n>0?<ValidityStars G={G} value={validezModal.n} size={13}/>:"—"}</span>
               <button onClick={()=>setValidezModal(null)} style={{ background:"none", border:"none", color:G.textMuted, cursor:"pointer", fontSize:18, lineHeight:1 }}>×</button>
             </div>
             <div style={{ textAlign:"center", marginBottom:16, padding:"12px 0", background:G.surfaceAlt, borderRadius:9 }}>
