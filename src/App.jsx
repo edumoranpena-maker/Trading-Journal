@@ -2196,6 +2196,110 @@ function GroupBars({ data, barColor }) {
   );
 }
 
+// Formulario de Trades reales: los campos de Backtesting + los propios de Trades (Mental State, Link). Sin P&L (se calcula solo) ni posts (van en el Thread).
+// Obligatorios: Activo, Setup, Ejecución y Dirección. Fecha y hora arrancan en el momento actual y la sesión se deduce de la hora.
+function RealTradeForm({ initial, onSave, onCancel, saving, draftId }) {
+  const { T } = useContext(SettingsCtx);
+  const now = new Date();
+  const nowHora = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const empty = { date:now.toLocaleDateString("en-CA"), hora:nowHora, pair:"", sesion:sessionAt(nowHora) || "New York", direction:null, setup:"", modelo:"", ejecucion:"yes", validez:4, confluencias:[], estado_mental:"", link:"", capital:"", rr:"", mfe:"", mae:"", entry_price:"", exit_price:"", exit_time:"", journey:[] };
+  const makeInitial = () => ({ ...empty, ...initial });
+  const [f, setF, dr] = useDraftState(draftId || `tf2:${initial?.id ?? "new"}`, initial, makeInitial);
+  const finish = async r => { if ((await r) !== false) dr.clear(); };   // el borrador solo se borra si Supabase guardó
+  const cancel = async () => { if (dr.dirty && !(await confirmAction({ message:T("¿Descartar los cambios sin guardar?"), confirmLabel:T("Descartar") }))) return; dr.clear(); onCancel(); };
+  const [formError, setFormError] = useState("");
+const [tried, setTried] = useState(false);   // se intentó guardar con datos pendientes
+  const inp = { background:G.bg, border:`1px solid ${G.border}`, borderRadius:6, padding:"8px 11px", color:G.textPrimary, fontSize:11, fontFamily:G.fontMono, width:"100%", outline:"none" };
+  const lbl = { fontSize:9, color:G.textSec, textTransform:"uppercase", letterSpacing:"0.12em", display:"block", marginBottom:4, fontFamily:G.fontDisplay };
+  const set = k => e => setF(p => ({ ...p, [k]: e.target.value }));
+  function toggleConf(c){setF(p=>({...p,confluencias:p.confluencias.includes(c)?p.confluencias.filter(x=>x!==c):[...p.confluencias,c]}));}
+  const ejec = f.ejecucion || (f.ejecutado === false ? "no" : "yes");
+  const noEntry = ejec === "no_entry";
+  const missingNow = [!String(f.pair || "").trim() && ["pair","Activo"], !f.setup && ["setup","Setup"], !f.direction && ["direction","Dirección"]].filter(Boolean);
+  const reqMsg = tried && missingNow.length ? "Completa los campos obligatorios pendientes: " + missingNow.map(m => m[1]).join(", ") + "." : "";
+  const bad = k => tried && missingNow.some(m => m[0] === k) ? { border:`1px solid ${G.red}` } : {};
+  function submit(){
+    const num=v=>noEntry||String(v??"").trim()===""?null:Number(v);
+    const capital=String(f.capital??"").trim()===""?0:Number(f.capital), rr=num(f.rr), mfe=num(f.mfe), mae=num(f.mae);
+    const entry_price=num(f.entry_price), exit_price=num(f.exit_price), exit_time=noEntry?null:(f.exit_time||null);
+    const evs=noEntry?[]:(f.journey||[]).filter(e=>e.time||String(e.price??"").trim()!==""||String(e.pct??"").trim()!=="");
+    if(evs.some(e=>!e.time)) return setFormError("Indica la hora de cada evento del Trade journey.");
+    const journey=evs.map(e=>({id:e.id,type:e.type,time:e.time,price:num(e.price),pct:num(e.pct)}));
+    if([entry_price,exit_price,...journey.flatMap(e=>[e.price,e.pct])].some(v=>v!==null&&!Number.isFinite(v))) return setFormError("Hay precios o porcentajes no válidos (usa punto decimal).");
+    if(missingNow.length){setTried(true);return;}
+    if(!Number.isFinite(capital)||capital<0||[rr,mfe,mae].some(v=>v!==null&&!Number.isFinite(v))) return setFormError("Capital, R, MFE o MAE no válidos (usa punto decimal).");
+    setFormError("");
+    const pair=f.pair.trim();
+    finish(onSave({...f, pair, mercado:detectMercado(pair), ejecucion:ejec, ejecutado:ejec==="yes", hora:f.hora||null, modelo:(f.modelo||"").trim(), capital, rr:rr??0, mfe, mae, entry_price, exit_time, exit_price, journey}));
+  }
+  const dirColor = v => v === "long" ? [G.accent, G.accentDim] : [G.red, G.redDim];   // colores de Backtesting
+const star = <span style={{ color:G.red }}> *</span>;
+const setWhen = k => e => { const v = e.target.value; setF(p => { const n = { ...p, [k]:v }; const ses = p.sesionManual ? null : sessionAt(n.hora); return ses ? { ...n, sesion:ses } : n; }); };
+const heading = t => <div style={{ gridColumn:"1 / -1", fontSize:10, color:G.textMuted, textTransform:"uppercase", letterSpacing:"0.12em", fontFamily:G.fontDisplay, marginTop:6 }}>{t}</div>;
+const numField = (k, label, ph, req) => <div><label style={lbl}>{label}{req && star}</label><input value={f[k] ?? ""} onChange={set(k)} placeholder={ph} disabled={noEntry && k !== "capital"} style={{ ...inp, ...bad(k) }}/></div>;
+const dirField = (<div><label style={lbl}>{T("Dirección")}{star}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{[{v:"short",l:"Short"},{v:"long",l:"Long"}].map(d=>{const sel=f.direction===d.v;return(<button key={d.v} type="button" onClick={()=>setF(p=>({...p,direction:p.direction===d.v?null:d.v}))} style={{flex:1,padding:"8px 4px",background:sel?dirColor(d.v)[1]:G.bg,border:`1px solid ${sel?dirColor(d.v)[0]:(bad("direction").border?G.red:G.border)}`,borderRadius:5,color:sel?dirColor(d.v)[0]:G.textSec,cursor:"pointer",fontSize:11,fontFamily:G.fontDisplay,fontWeight:500}}>{T(d.l)}</button>);})}</div></div>);
+const pick = v => setF(p => ({ ...p, ejecucion:v, ...(v === "no_entry" ? { rr:"", mfe:"", mae:"", entry_price:"", exit_time:"", exit_price:"", journey:[] } : {}) }));
+const ejecField = (<div style={{ gridColumn:"span 2" }}><label style={lbl}>{T("Ejecución")}{star}</label><div style={{ display:"flex", flexWrap:"wrap", alignItems:"center", gap:14, paddingTop:6 }}>{[["yes","Ejecutado"],["no","No ejecutado"],["no_entry","No entry"]].map(([v, l]) => <label key={v} style={{ display:"flex", alignItems:"center", gap:8, fontSize:11, cursor:"pointer", color:ejec === v ? (v === "yes" ? G.accent : G.textPrimary) : G.textSec }}><input type="checkbox" checked={ejec === v} onChange={() => pick(v)} style={{ accentColor:G.accent }}/>{T(l)}</label>)}</div></div>);
+const validezField = (<div style={{ gridColumn:"span 2" }}><label style={lbl}>{T("Validez")} — <span style={{color:isValidModel(f.validez)?G.accent:G.red}}>{isValidModel(f.validez)?"Modelo válido":"Modelo no válido"}</span></label><ValidityStars G={G} size={22} value={f.validez} onChange={n=>setF(p=>({...p,validez:n}))}/></div>);
+const confField = (<div><label style={lbl}>{T("Confluencias")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{["Candle Bias","Daily Cycle"].map(c=>{const sel=f.confluencias.includes(c);return(<button key={c} onClick={()=>toggleConf(c)} style={{flex:1,padding:"7px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:9,fontFamily:G.fontMono,lineHeight:1.3}}>{c}</button>);})}</div></div>);
+const pnlCalc = !noEntry && String(f.rr ?? "").trim() !== "" && String(f.capital ?? "").trim() !== "" && Number.isFinite(Number(f.rr)) && Number.isFinite(Number(f.capital)) ? Number(f.rr) * Number(f.capital) : null;
+const mentalField = <div><label style={lbl}>{T("Mental State")}</label><select value={f.estado_mental} onChange={set("estado_mental")} style={inp}><option value="">{T("— Sin etiquetar —")}</option><optgroup label={T("▲ Positivo")}>{MENTAL_STATES.filter(m=>m.polarity==="positive").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup><optgroup label={T("▼ Negativo")}>{MENTAL_STATES.filter(m=>m.polarity==="negative").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup></select></div>;
+const fields = <>
+{heading(T("Identificación"))}
+<div><label style={lbl}>{T("Fecha")}</label><input type="date" value={f.date} onChange={setWhen("date")} style={inp}/></div>
+<div><label style={lbl}>{T("Hora")}</label><input type="time" value={f.hora} onChange={setWhen("hora")} style={inp}/></div>
+<div><label style={lbl}>{T("Activo")}{star}</label><input value={f.pair} onChange={e=>setF(p=>({...p,pair:e.target.value.toUpperCase()}))} placeholder="EUR/USD, XAU..." style={{...inp,...bad("pair")}}/></div>
+<div><label style={lbl}>{T("Sesión")}</label><select value={f.sesion} onChange={e=>{const v=e.target.value;setF(p=>({...p,sesion:v,sesionManual:true}));}} style={inp}>{[...new Set([...BT_SESIONES, f.sesion])].map(s=><option key={s}>{s}</option>)}</select></div>
+{dirField}
+{heading(T("Setup y ejecución"))}
+<div><label style={lbl}>{T("Setup")}{star}</label><select value={f.setup} onChange={set("setup")} style={{...inp,...bad("setup")}}><option value="">{T("— Selecciona —")}</option>{[...new Set([...SETUPS, f.setup].filter(Boolean))].map(s=><option key={s}>{s}</option>)}</select></div>
+<div><label style={lbl}>{T("Modelo de ejecución")}</label><input value={f.modelo || ""} onChange={set("modelo")} style={inp}/></div>
+{ejecField}
+{validezField}
+{confField}
+{mentalField}
+<div style={{ gridColumn:"1 / -1" }}><label style={lbl}>{T("Link TradingView")}</label><input value={f.link} onChange={set("link")} placeholder="https://www.tradingview.com/..." style={inp}/></div>
+{heading(T("Resultado"))}
+{numField("capital", T("Capital arriesgado ($)"), "100")}
+{numField("rr", T("Resultado (R)"), "2.5 o -1")}
+<div><label style={lbl}>{T("P&L ($)")}</label><input value={pnlCalc === null ? "—" : pnlCalc.toFixed(2)} readOnly disabled style={{ ...inp, opacity:0.7 }}/></div>
+{numField("mfe", "MFE (R)", "3")}
+{numField("mae", "MAE (R)", "-0.5")}
+{heading("Trade journey")}
+{numField("entry_price", "Precio de entrada", "1.09120")}
+{numField("exit_price", "Precio de salida", "1.09440")}
+<div><label style={lbl}>{T("Hora de salida")}</label><input type="time" value={f.exit_time || ""} onChange={set("exit_time")} disabled={noEntry} style={inp}/></div>
+{[["sl","Modificaciones del SL","+ Modificación del SL"],["partial","Salidas parciales","+ Salida parcial"]].map(([type, title, add]) => <div key={type} style={{ gridColumn:"1 / -1" }}>
+  {(f.journey || []).some(e => e.type === type) && <label style={lbl}>{title}</label>}
+  {(f.journey || []).filter(e => e.type === type).map(e => { const upd = (k, v) => setF(p => ({ ...p, journey:p.journey.map(x => x.id === e.id ? { ...x, [k]:v } : x) }));
+    return <div key={e.id} style={{ display:"flex", gap:6, marginBottom:6, alignItems:"center" }}>
+      <input type="time" aria-label="Hora" value={e.time || ""} onChange={ev => upd("time", ev.target.value)} style={{ ...inp, flex:"1 1 0" }}/>
+      <input aria-label={type === "sl" ? "Nuevo SL" : "Precio"} placeholder={type === "sl" ? "Nuevo SL" : "Precio"} value={e.price ?? ""} onChange={ev => upd("price", ev.target.value)} style={{ ...inp, flex:"1 1 0" }}/>
+      {type === "partial" && <input aria-label="% cerrado" placeholder="% cerrado" value={e.pct ?? ""} onChange={ev => upd("pct", ev.target.value)} style={{ ...inp, flex:"1 1 0" }}/>}
+      <button type="button" aria-label="Eliminar evento" onClick={() => setF(p => ({ ...p, journey:p.journey.filter(x => x.id !== e.id) }))} style={{ background:"none", border:"none", color:G.textSec, cursor:"pointer", fontSize:14 }}>✕</button>
+    </div>; })}
+  {!noEntry && <button type="button" onClick={() => setF(p => ({ ...p, journey:[...(p.journey || []), { id:`${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, type, time:"", price:"", pct:"" }] }))} style={{ background:"none", border:"none", color:G.blue, cursor:"pointer", fontSize:11, padding:"2px 0" }}>{add}</button>}
+</div>)}
+</>;
+return (
+    <div className="fade-up" style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:20, marginBottom:18 }}>
+      {(dr.restored || dr.pending) && <div role="status" style={{ background:G.yellowDim, color:G.yellow, borderRadius:10, padding:"10px 14px", fontSize:11, marginBottom:12, display:"flex", flexWrap:"wrap", gap:10, alignItems:"center" }}>
+        <span style={{ flex:"1 1 220px" }}>{dr.pending ? T("Hay un borrador, pero este registro cambió después de guardarlo.") : T("Borrador sin guardar recuperado.")}</span>
+        {dr.pending && <button onClick={dr.keep} style={{ background:"none", border:"none", color:G.yellow, cursor:"pointer", fontSize:11, textDecoration:"underline" }}>{T("Restaurar borrador")}</button>}
+        <button onClick={async () => { if (await confirmAction({ message:T("¿Descartar el borrador?"), confirmLabel:T("Descartar") })) dr.discard(); }} style={{ background:"none", border:"none", color:G.yellow, cursor:"pointer", fontSize:11, textDecoration:"underline" }}>{T("Descartar borrador")}</button>
+      </div>}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(138px,1fr))", gap:10 }}>
+{fields}
+</div>
+      <div style={{ display:"flex", gap:10, marginTop:14 }}>
+      {(reqMsg || formError) && <div role="alert" style={{ color:G.red, fontSize:11, marginTop:10 }}>{reqMsg || formError}</div>}
+        <button onClick={submit} disabled={saving} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 }}>{initial?.id?T("Actualizar"):T("Guardar")}</button>
+        <button onClick={cancel} style={{ background:"none", border:`1px solid ${G.border}`, color:G.textSec, borderRadius:7, padding:"10px 16px", cursor:"pointer", fontSize:11 }}>{T("Cancelar")}</button>
+      </div>
+    </div>
+  );
+}
+
 // Formato solo visual para la pestaña Trades (miles separados) y mercado mostrado.
 const fmtMoneyTrade = v => `${v>=0?"+":"-"}$${Math.abs(v).toLocaleString("en-US",{maximumFractionDigits:0})}`;
 const marketLabel = t => /BTC|ETH|SOL|XRP|USDT|USDC/.test((t.pair||"").toUpperCase()) ? "Crypto" : (t.mercado || detectMercado(t.pair));
@@ -4145,6 +4249,7 @@ export default function App() {
   const [dayOpen,    setDayOpen]   = useState(null);  // "YYYY-MM-DD" del modal del día
   const [newDate,    setNewDate]   = useState(null);  // fecha precargada en Nuevo Trade
   const [docTradeId, setDocTradeId] = useState(null);  // trade real abierto en su documento
+  const [docIds, setDocIds] = useState([]);            // orden de la lista desde la que se abrió (paso entre trades)
   const docScroll = useRef(0);
   // Toast temporal tras una operación exitosa sobre un trade — el usuario se
   // queda dentro de Doers después de Registrar (xPlannation ya no cierra el
@@ -4381,9 +4486,13 @@ export default function App() {
     setTimeout(() => window.scrollTo({ top:0, behavior:"smooth" }), 80);
   };
   // Documento del trade (Detalles + Thread): se abre desde una fila de la tabla o desde el modal del día.
-  const docTrade = docTradeId ? trades.find(t => t.id === docTradeId) : null;
+  const tradesById = useMemo(() => new Map(trades.map(t => [t.id, t])), [trades]);
+  const docTrade = docTradeId ? tradesById.get(docTradeId) : null;
+  const docList = useMemo(() => docIds.filter(id => tradesById.has(id)), [docIds, tradesById]);
   const closeDoc = useCallback(() => { setDocTradeId(null); setTimeout(() => window.scrollTo(0, docScroll.current), 30); }, []);
-  const openTrade = t => { setDayOpen(null); docScroll.current = window.scrollY; setDocTradeId(t.id); setTimeout(() => window.scrollTo(0, 0), 0); };
+  // `ids`: lista que se estaba viendo (tabla filtrada o trades del día); con ella se pasa de un trade al siguiente.
+  const openTrade = (t, ids) => { setDayOpen(null); docScroll.current = window.scrollY; setDocIds(ids?.length ? ids : [t.id]); setDocTradeId(t.id); setTimeout(() => window.scrollTo(0, 0), 0); };
+  const goDoc = useCallback((id, y) => { setDocTradeId(id); setTimeout(() => window.scrollTo(0, y || 0), 0); }, []);
   useOverlay(!!docTradeId, closeDoc);   // «Atrás» cierra el documento
 
   async function addTrade(t) {
@@ -4611,8 +4720,8 @@ export default function App() {
 
         {/* ══════════ TRADES ═══════════════════════════════════════════════ */}
         {tab === "trades" && docTrade && (
-          <RealTradeDocument G={G} lang={lang} trade={docTrade} Avatar={Avatar} avatar={avatar} onClose={closeDoc} onDelete={deleteTrade}
-            onEdit={t => { closeDoc(); setEditTrade(t); setAddOpen(false); setTimeout(() => window.scrollTo({ top:0, behavior:"smooth" }), 60); }}
+          <RealTradeDocument G={G} lang={lang} theme={G.bg} ids={docList} byId={tradesById} tradeId={docTradeId} onGo={goDoc} onClose={closeDoc}
+            Form={RealTradeForm} onUpdate={updateTrade} onDelete={deleteTrade} opError={opError} Avatar={Avatar} avatar={avatar}
             ui={{ money:fmtMoneyTrade, fmtR, color:tradeVisualColor, market:marketLabel }}/>
         )}
         {tab === "trades" && !docTrade && (
@@ -4650,7 +4759,7 @@ export default function App() {
                 <button onClick={() => setOpError(null)} style={{ background:"none", border:"none", color:G.red, cursor:"pointer", fontSize:16, lineHeight:1 }}>×</button>
               </div>
             )}
-            {addOpen&&!editTrade&&<TradeForm
+            {addOpen&&!editTrade&&<RealTradeForm
               onSave={addTrade}
               onCancel={()=>{setAddOpen(false);setBridgeContext(null);}}
               key={newDate || "new"}
@@ -4659,7 +4768,7 @@ export default function App() {
                 ...(typeof bridgeContext?.context?.postUrl === "string" ? { link:bridgeContext.context.postUrl } : {}),
               } : undefined}
             />}
-            {editTrade&&<TradeForm initial={editTrade} onSave={updateTrade} onCancel={()=>setEditTrade(null)}/>}
+            {editTrade&&<RealTradeForm initial={editTrade} onSave={updateTrade} onCancel={()=>setEditTrade(null)}/>}
             {(()=>{
               const k = calcStats(filteredTrades), r = Number(k.totalR);
               return (
@@ -4674,7 +4783,7 @@ export default function App() {
             <div style={{ display:"grid", gap:14, marginBottom:14 }}>{calMonths.map(({y,m}) => <TradingCalendar key={`${y}-${m}`} trades={filteredTrades} viewYear={y} viewMonth={m} hideNav onDayClick={setDayOpen}/>)}</div>
             <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18 }}>
               <TradesToolbar trades={periodTrades} G={G} Icon={Icon}>{shown => (<>
-                <TradeTable stacked onOpen={openTrade} trades={shown} onDelete={deleteTrade} onEdit={t=>{setEditTrade(t);setAddOpen(false);window.scrollTo({top:0,behavior:'smooth'});}} showDelete={true}/>
+                <TradeTable stacked onOpen={t => openTrade(t, shown.map(x => x.id))} trades={shown} onDelete={deleteTrade} onEdit={t=>{setEditTrade(t);setAddOpen(false);window.scrollTo({top:0,behavior:'smooth'});}} showDelete={true}/>
                 {!shown.length && (
                   <div style={{ textAlign:"center", padding:"28px 0", color:G.textMuted, fontSize:12 }}>
                     {periodTrades.length ? "Sin resultados para la búsqueda o los filtros." : `${T("Sin trades en")} ${monthLabel}.`}
@@ -4685,7 +4794,7 @@ export default function App() {
             {dayOpen && (()=>{
               const d = parseLocalDate(dayOpen);
               return <DayModal date={dayOpen} title={`${DIAS_ES[d.getDay()]}, ${d.getDate()} ${MESES_ES[d.getMonth()].slice(0,3)} ${d.getFullYear()}`}
-                trades={trades.filter(t=>t.date===dayOpen)} onClose={closeDay} onAdd={addTradeOnDay} onOpenTrade={openTrade}
+                trades={trades.filter(t=>t.date===dayOpen)} onClose={closeDay} onAdd={addTradeOnDay} onOpenTrade={t => openTrade(t, trades.filter(x => x.date === dayOpen).sort((a, b) => (a.hora || "").localeCompare(b.hora || "")).map(x => x.id))}
                 ui={{ G, Icon, fmtR, money:fmtMoneyTrade, color:tradeVisualColor, market:marketLabel }}/>;
             })()}
               </>);
