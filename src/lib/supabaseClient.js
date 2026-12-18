@@ -18,10 +18,10 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: {
-    // Sin login activo por ahora. Cuando agregues auth:
-    // persistSession: true, autoRefreshToken: true
-    persistSession: false,
-    autoRefreshToken: false,
+    // Login activo (email/contraseña y Google): la sesión se guarda y se renueva sola.
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,   // necesario para volver de Google y del correo de recuperación
   },
   db:     { schema: "public" },
   global: { headers: { "x-app-name": "doersx" } },
