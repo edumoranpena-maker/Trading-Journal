@@ -509,9 +509,9 @@ function ProfileDrawer({ onClose, avatar, setAvatar }) {
           </div>
         </div>
 
-        {/* Footer (mock) */}
+        {/* Footer */}
         <div style={{ padding:"12px 20px 18px", borderTop:`1px solid ${G.border}` }}>
-          <button style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"center", gap:8, background:"transparent", border:`1px solid ${G.border}`, color:G.red, borderRadius:10, padding:"11px", cursor:"default", fontSize:12, fontWeight:500, fontFamily:G.fontUI, opacity:0.85 }}>
+          <button onClick={() => { onClose?.(); signOut(); }} style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"center", gap:8, background:"transparent", border:`1px solid ${G.border}`, color:G.red, borderRadius:10, padding:"11px", cursor:"pointer", fontSize:12, fontWeight:500, fontFamily:G.fontUI }}>
             <Icon name="logout" size={15}/>{T("Cerrar sesión")}
           </button>
           <div style={{ textAlign:"center", fontSize:9, color:G.textMuted, fontFamily:G.fontMono, marginTop:10, letterSpacing:"0.08em" }}>DOERSX · v1.0</div>
@@ -758,6 +758,9 @@ import Backtesting from "./components/Backtesting";
 import DayModal from "./components/trades/DayModal";
 import TradesToolbar from "./components/trades/TradesToolbar";
 import { VALID_MIN_STARS } from "./lib/validity";
+import { signOut } from "./lib/auth";
+import RealTradeDocument from "./components/trades/RealTradeDocument";
+import { deleteThreadMedia as deleteTradeThreadMedia } from "./services/tradeThreadService";
 import { useLocation, useNavigate } from "react-router";
 import { PATHS, parsePath } from "./routes";
 import { useOverlay, useOverlayHost } from "./lib/overlays";
@@ -2198,7 +2201,7 @@ const fmtMoneyTrade = v => `${v>=0?"+":"-"}$${Math.abs(v).toLocaleString("en-US"
 const marketLabel = t => /BTC|ETH|SOL|XRP|USDT|USDC/.test((t.pair||"").toUpperCase()) ? "Crypto" : (t.mercado || detectMercado(t.pair));
 
 // `stacked`: celdas de dos líneas (pestaña Trades). Sin él, la tabla se ve como siempre.
-function TradeTable({ trades, onDelete, onEdit, showDelete=true, stacked=false }) {
+function TradeTable({ trades, onDelete, onEdit, showDelete=true, stacked=false, onOpen }) {
   const [confirmId, setConfirmId] = useState(null);
   useOverlay(!!confirmId, () => setConfirmId(null));
   const confirmTrade = confirmId ? trades.find(t => t.id === confirmId) : null;
@@ -2243,7 +2246,7 @@ function TradeTable({ trades, onDelete, onEdit, showDelete=true, stacked=false }
         <thead><tr style={{ borderBottom:`1px solid ${G.border}` }}>{(stacked?["Fecha / Hora","Activo / Mercado","Sesión","Cap","P&L / R","Ejec","Setup","Valid","Confluencias","Mental","Acciones"]:["Fecha","Hora","Activo","Sesión","Cap","R:R","P&L","Ejec","Setup","Valid","Confluencias","Mental","Link",...(showDelete?[""]:[])]).map(h=><th key={h} style={{padding:"7px 10px",textAlign:"left",color:G.textSec,fontWeight:400,fontSize:9,letterSpacing:"0.1em",textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>)}</tr></thead>
         <tbody>
           {trades.map(t=>(
-            <tr key={t.id} className="rh" style={{ borderBottom:`1px solid ${G.border}`, transition:"background 0.1s" }}>
+            <tr key={t.id} className="rh" onClick={onOpen ? e => { if (!e.target.closest("a,button")) onOpen(t); } : undefined} style={{ borderBottom:`1px solid ${G.border}`, transition:"background 0.1s", cursor:onOpen ? "pointer" : undefined }}>
               <td style={{padding:"8px 10px",color:G.textSec,whiteSpace:"nowrap"}}>{(d=>{const[y,m,d2]=d.split("-");const mn=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];return`${parseInt(d2)} ${mn[parseInt(m)-1]} ${y}`;})(t.date)}{stacked&&<div style={{fontSize:10,color:G.textMuted,marginTop:2}}>{t.hora?.slice(0,5)||"—"}</div>}</td>
               {!stacked&&<td style={{padding:"8px 10px",color:G.textSec,fontSize:10}}>{t.hora||"—"}</td>}
               <td style={{padding:"8px 10px",fontWeight:500,whiteSpace:"nowrap"}}>{t.pair}{stacked&&<div style={{fontSize:10,fontWeight:400,color:G.textMuted,marginTop:2}}>{marketLabel(t)}</div>}</td>
@@ -4141,6 +4144,8 @@ export default function App() {
   const [opError,    setOpError]   = useState(null);  // errores de CRUD
   const [dayOpen,    setDayOpen]   = useState(null);  // "YYYY-MM-DD" del modal del día
   const [newDate,    setNewDate]   = useState(null);  // fecha precargada en Nuevo Trade
+  const [docTradeId, setDocTradeId] = useState(null);  // trade real abierto en su documento
+  const docScroll = useRef(0);
   // Toast temporal tras una operación exitosa sobre un trade — el usuario se
   // queda dentro de Doers después de Registrar (xPlannation ya no cierra el
   // Dashboard automáticamente), así que necesita una señal visual clara,
@@ -4369,14 +4374,17 @@ export default function App() {
   }
 
   useEffect(() => { if (!addOpen) setNewDate(null); }, [addOpen]);
-  useEffect(() => { if (tab !== "trades") setDayOpen(null); }, [tab]);
+  useEffect(() => { if (tab !== "trades") { setDayOpen(null); setDocTradeId(null); } }, [tab]);
   const closeDay = useCallback(() => setDayOpen(null), []);
   const addTradeOnDay = date => {
     setDayOpen(null); setEditTrade(null); setNewDate(date); setAddOpen(true);
     setTimeout(() => window.scrollTo({ top:0, behavior:"smooth" }), 80);
   };
-  // Pendiente (siguiente etapa): abrir aquí el documento/recap del trade.
-  const openTradeRecap = () => {};
+  // Documento del trade (Detalles + Thread): se abre desde una fila de la tabla o desde el modal del día.
+  const docTrade = docTradeId ? trades.find(t => t.id === docTradeId) : null;
+  const closeDoc = useCallback(() => { setDocTradeId(null); setTimeout(() => window.scrollTo(0, docScroll.current), 30); }, []);
+  const openTrade = t => { setDayOpen(null); docScroll.current = window.scrollY; setDocTradeId(t.id); setTimeout(() => window.scrollTo(0, 0), 0); };
+  useOverlay(!!docTradeId, closeDoc);   // «Atrás» cierra el documento
 
   async function addTrade(t) {
     setOpError(null);
@@ -4402,6 +4410,7 @@ export default function App() {
 
   async function deleteTrade(id) {
     setOpError(null);
+    await deleteTradeThreadMedia(id);   // retira de Storage los archivos de su Thread (las filas se borran en cascada)
     const { error: err } = await deleteTradeAsync(id);
     if (err) { setOpError(err); return; } // eliminación falló: sin toast, mismo manejo de error de siempre
     showToast(T("Trade eliminado"));
@@ -4601,7 +4610,12 @@ export default function App() {
         )}
 
         {/* ══════════ TRADES ═══════════════════════════════════════════════ */}
-        {tab === "trades" && (
+        {tab === "trades" && docTrade && (
+          <RealTradeDocument G={G} lang={lang} trade={docTrade} Avatar={Avatar} avatar={avatar} onClose={closeDoc} onDelete={deleteTrade}
+            onEdit={t => { closeDoc(); setEditTrade(t); setAddOpen(false); setTimeout(() => window.scrollTo({ top:0, behavior:"smooth" }), 60); }}
+            ui={{ money:fmtMoneyTrade, fmtR, color:tradeVisualColor, market:marketLabel }}/>
+        )}
+        {tab === "trades" && !docTrade && (
           <div className="fade-up">
             {(()=>{
               const periodTrades = [...filteredTrades].sort((a,b) => parseLocalDate(b.date)-parseLocalDate(a.date));
@@ -4660,7 +4674,7 @@ export default function App() {
             <div style={{ display:"grid", gap:14, marginBottom:14 }}>{calMonths.map(({y,m}) => <TradingCalendar key={`${y}-${m}`} trades={filteredTrades} viewYear={y} viewMonth={m} hideNav onDayClick={setDayOpen}/>)}</div>
             <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18 }}>
               <TradesToolbar trades={periodTrades} G={G} Icon={Icon}>{shown => (<>
-                <TradeTable stacked trades={shown} onDelete={deleteTrade} onEdit={t=>{setEditTrade(t);setAddOpen(false);window.scrollTo({top:0,behavior:'smooth'});}} showDelete={true}/>
+                <TradeTable stacked onOpen={openTrade} trades={shown} onDelete={deleteTrade} onEdit={t=>{setEditTrade(t);setAddOpen(false);window.scrollTo({top:0,behavior:'smooth'});}} showDelete={true}/>
                 {!shown.length && (
                   <div style={{ textAlign:"center", padding:"28px 0", color:G.textMuted, fontSize:12 }}>
                     {periodTrades.length ? "Sin resultados para la búsqueda o los filtros." : `${T("Sin trades en")} ${monthLabel}.`}
@@ -4671,7 +4685,7 @@ export default function App() {
             {dayOpen && (()=>{
               const d = parseLocalDate(dayOpen);
               return <DayModal date={dayOpen} title={`${DIAS_ES[d.getDay()]}, ${d.getDate()} ${MESES_ES[d.getMonth()].slice(0,3)} ${d.getFullYear()}`}
-                trades={trades.filter(t=>t.date===dayOpen)} onClose={closeDay} onAdd={addTradeOnDay} onOpenTrade={openTradeRecap}
+                trades={trades.filter(t=>t.date===dayOpen)} onClose={closeDay} onAdd={addTradeOnDay} onOpenTrade={openTrade}
                 ui={{ G, Icon, fmtR, money:fmtMoneyTrade, color:tradeVisualColor, market:marketLabel }}/>;
             })()}
               </>);
