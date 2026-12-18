@@ -30,6 +30,14 @@ function normalize(row) {
     notas:         row.notas         ?? "",
     tags:          row.tags          ?? [],
     direction:     row.direction     ?? null, // "short" | "long" | null — trades antiguos no tienen dirección
+    ejecucion:     row.ejecucion     ?? (row.ejecutado ? "yes" : "no"),   // "yes" | "no" | "no_entry" (ejecutado = ejecucion === "yes")
+    modelo:        row.modelo        ?? "",
+    mfe:           row.mfe         == null ? null : parseFloat(row.mfe),
+    mae:           row.mae         == null ? null : parseFloat(row.mae),
+    entry_price:   row.entry_price == null ? null : parseFloat(row.entry_price),
+    exit_price:    row.exit_price  == null ? null : parseFloat(row.exit_price),
+    exit_time:     row.exit_time ? String(row.exit_time).slice(0, 5) : "",
+    journey:       row.journey       ?? [],
     created_at:    row.created_at,
     updated_at:    row.updated_at,
   };
@@ -37,8 +45,11 @@ function normalize(row) {
 
 // Prepara el payload para Supabase desde el shape de la UI.
 function toPayload(trade) {
-  const capital = parseFloat(trade.capital);
-  const rr      = parseFloat(trade.rr);
+  const num = v => { const x = parseFloat(v); return Number.isFinite(x) ? x : null; };
+  const ejecucion = ["yes", "no", "no_entry"].includes(trade.ejecucion) ? trade.ejecucion : (trade.ejecutado ? "yes" : "no");
+  const noEntry = ejecucion === "no_entry";
+  const capital = num(trade.capital) ?? 0;          // capital y R son opcionales: sin dato valen 0
+  const rr      = noEntry ? 0 : (num(trade.rr) ?? 0);
   return {
     date:          trade.date,
     hora:          trade.hora          || null,
@@ -50,7 +61,8 @@ function toPayload(trade) {
     // PnL se recalcula aquí para evitar inconsistencias desde la UI
     pnl:           parseFloat((rr * capital).toFixed(2)),
     setup:         trade.setup,
-    ejecutado:     Boolean(trade.ejecutado),
+    ejecutado:     ejecucion === "yes",
+    ejecucion,
     validez:       Number(trade.validez),
     confluencias:  trade.confluencias  ?? [],
     estado_mental: trade.estado_mental || null,
@@ -58,6 +70,13 @@ function toPayload(trade) {
     notas:         trade.notas         || null,
     tags:          trade.tags          ?? [],
     direction:     trade.direction === "short" || trade.direction === "long" ? trade.direction : null,
+    modelo:        (trade.modelo || "").trim(),
+    mfe:           noEntry ? null : num(trade.mfe),
+    mae:           noEntry ? null : num(trade.mae),
+    entry_price:   noEntry ? null : num(trade.entry_price),
+    exit_price:    noEntry ? null : num(trade.exit_price),
+    exit_time:     noEntry ? null : (trade.exit_time || null),
+    journey:       noEntry ? [] : (Array.isArray(trade.journey) ? trade.journey : []),
   };
 }
 
