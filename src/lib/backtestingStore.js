@@ -20,7 +20,7 @@ import { fetchThread } from "../services/backtestingThreadService";
 //  · Las cargas «quiet» (precarga y revalidación) no tocan `loading` ni guardan errores: no provocan renders ni dejan un error pegado.
 const IDLE = Object.freeze({ data:undefined, error:null, loading:false });
 
-function createResource(fetcher) {
+export function createResource(fetcher) {
   const entries = new Map(), inflight = new Map(), rev = new Map(), subs = new Set();
   let generation = 0;
   const emit = () => subs.forEach(f => f());
