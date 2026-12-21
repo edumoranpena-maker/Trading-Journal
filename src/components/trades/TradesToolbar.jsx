@@ -69,13 +69,14 @@ function MenuItem({ G, sel, muted, onClick, children }) {
 }
 
 // Búsqueda + chips de filtro en una sola línea con scroll horizontal. Solo afecta a la tabla.
-export default function TradesToolbar({ trades, G, Icon, children }) {
+export default function TradesToolbar({ trades, G, Icon, preset, onClearPreset, children }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState({});
   const norm = v => String(v || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const needle = norm(q.trim());
-  const anyActive = FILTERS.some(([k]) => sel[k]);
+  const anyActive = !!preset || FILTERS.some(([k]) => sel[k]);
   const shown = trades.filter(t =>
+    (!preset || preset.match(t)) &&
     FILTERS.every(([k]) => !sel[k] || t[k] === sel[k]) &&
     (!needle || FILTERS.some(([k]) => norm(t[k]).includes(needle))));
 
@@ -84,13 +85,19 @@ export default function TradesToolbar({ trades, G, Icon, children }) {
       <div className="tabs-scroll" style={{ alignItems:"center", gap:8, marginBottom:12, minWidth:0 }}>
         <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar..." aria-label="Buscar trades"
           style={{ flex:"1 0 150px", maxWidth:260, minWidth:150, height:H, background:G.bg, color:G.textPrimary, border:`1px solid ${G.border}`, borderRadius:20, padding:"0 13px", fontSize:11, outline:"none", fontFamily:G.fontUI }}/>
+        {preset && (
+          <div style={{ display:"flex", alignItems:"center", flex:"0 0 auto", height:H, borderRadius:20, border:`1px solid ${G.accent}55`, background:G.accentDim, color:G.accent, fontFamily:G.fontUI, fontSize:11, paddingLeft:12 }}>
+            <span style={{ whiteSpace:"nowrap" }}>{preset.label}</span>
+            <button type="button" onClick={onClearPreset} aria-label="Quitar filtro" style={{ display:"flex", alignItems:"center", justifyContent:"center", width:26, height:"100%", background:"none", border:"none", color:"inherit", cursor:"pointer" }}><Icon name="close" size={12}/></button>
+          </div>
+        )}
         {FILTERS.map(([k, label]) => (
           <FilterChip key={k} label={label} value={sel[k] || ""} G={G} Icon={Icon}
             options={[...new Set([...trades.map(t => t[k]), sel[k]].filter(Boolean))].sort()}
             onChange={v => setSel(s => ({ ...s, [k]:v }))}/>
         ))}
         {anyActive && (
-          <button type="button" onClick={() => setSel({})}
+          <button type="button" onClick={() => { setSel({}); onClearPreset?.(); }}
             style={{ flex:"0 0 auto", height:H, padding:"0 8px", background:"none", border:"none", color:G.textSec, cursor:"pointer", fontSize:11, fontFamily:G.fontUI, whiteSpace:"nowrap" }}>Limpiar</button>
         )}
       </div>
