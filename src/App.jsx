@@ -237,6 +237,7 @@ function makeStyle(G) { return `
   .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
   .tabs-scroll{display:flex;overflow-x:auto;scrollbar-width:none}
   .tabs-scroll::-webkit-scrollbar{display:none}
+  .cal-gallery{scrollbar-width:none}.cal-gallery::-webkit-scrollbar{display:none}
   .page-pad{padding:18px 24px 48px}
   .px-page{padding-left:24px;padding-right:24px}
   .kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.kpi-mobile{display:none}
@@ -2199,10 +2200,10 @@ function GroupBars({ data, barColor }) {
 // Formulario de Trades reales: los campos de Backtesting + los propios de Trades (Mental State, Link). Sin P&L (se calcula solo) ni posts (van en el Thread).
 // Obligatorios: Activo, Setup, Ejecución y Dirección. Fecha y hora arrancan en el momento actual y la sesión se deduce de la hora.
 function RealTradeForm({ initial, onSave, onCancel, saving, draftId }) {
-  const { T } = useContext(SettingsCtx);
+  const { T, lang } = useContext(SettingsCtx);
   const now = new Date();
   const nowHora = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const empty = { date:now.toLocaleDateString("en-CA"), hora:nowHora, pair:"", sesion:sessionAt(nowHora) || "New York", direction:null, setup:"", modelo:"", ejecucion:"yes", validez:4, confluencias:[], estado_mental:"", link:"", capital:"", rr:"", mfe:"", mae:"", entry_price:"", exit_price:"", exit_time:"", journey:[] };
+  const empty = { date:now.toLocaleDateString("en-CA"), hora:nowHora, pair:"", sesion:sessionAt(nowHora) || "New York", direction:null, cuentas:[], setup:"", modelo:"", ejecucion:"yes", validez:4, confluencias:[], estado_mental:"", link:"", capital:"", rr:"", mfe:"", mae:"", entry_price:"", exit_price:"", exit_time:"", journey:[] };
   const makeInitial = () => ({ ...empty, ...initial });
   const [f, setF, dr] = useDraftState(draftId || `tf2:${initial?.id ?? "new"}`, initial, makeInitial);
   const finish = async r => { if ((await r) !== false) dr.clear(); };   // el borrador solo se borra si Supabase guardó
@@ -2215,7 +2216,7 @@ const [tried, setTried] = useState(false);   // se intentó guardar con datos pe
   function toggleConf(c){setF(p=>({...p,confluencias:p.confluencias.includes(c)?p.confluencias.filter(x=>x!==c):[...p.confluencias,c]}));}
   const ejec = f.ejecucion || (f.ejecutado === false ? "no" : "yes");
   const noEntry = ejec === "no_entry";
-  const missingNow = [!String(f.pair || "").trim() && ["pair","Activo"], !f.setup && ["setup","Setup"], !f.direction && ["direction","Dirección"], !(Number(f.capital) > 0) && ["capital","Capital arriesgado"]].filter(Boolean);
+  const missingNow = [!String(f.pair || "").trim() && ["pair","Activo"], !f.setup && ["setup","Setup"], !f.direction && ["direction","Dirección"] ].filter(Boolean);
   const reqMsg = tried && missingNow.length ? "Completa los campos obligatorios pendientes: " + missingNow.map(m => m[1]).join(", ") + "." : "";
   const bad = k => tried && missingNow.some(m => m[0] === k) ? { border:`1px solid ${G.red}` } : {};
   function submit(){
@@ -2251,6 +2252,7 @@ const fields = <>
 <div><label style={lbl}>{T("Activo")}{star}</label><input value={f.pair} onChange={e=>setF(p=>({...p,pair:e.target.value.toUpperCase()}))} placeholder="EUR/USD, XAU..." style={{...inp,...bad("pair")}}/></div>
 <div><label style={lbl}>{T("Sesión")}</label><select value={f.sesion} onChange={e=>{const v=e.target.value;setF(p=>({...p,sesion:v,sesionManual:true}));}} style={inp}>{[...new Set([...BT_SESIONES, f.sesion])].map(s=><option key={s}>{s}</option>)}</select></div>
 {dirField}
+<div style={{ gridColumn:"span 2" }}><label style={lbl}>{lang === "en" ? "Account" : "Cuenta"}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{["Live","Funded","Demo"].map(c=>{const sel=(f.cuentas||[]).includes(c);return(<button key={c} type="button" onClick={()=>setF(p=>({...p,cuentas:(p.cuentas||[]).includes(c)?p.cuentas.filter(x=>x!==c):[...(p.cuentas||[]),c]}))} style={{flex:1,padding:"7px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:9,fontFamily:G.fontMono,lineHeight:1.3}}>{c}</button>);})}</div></div>
 {heading(T("Setup y ejecución"))}
 <div><label style={lbl}>{T("Setup")}{star}</label><select value={f.setup} onChange={set("setup")} style={{...inp,...bad("setup")}}><option value="">{T("— Selecciona —")}</option>{[...new Set([...SETUPS, f.setup].filter(Boolean))].map(s=><option key={s}>{s}</option>)}</select></div>
 <div><label style={lbl}>{T("Modelo de ejecución")}</label><input value={f.modelo || ""} onChange={set("modelo")} style={inp}/></div>
@@ -2258,7 +2260,7 @@ const fields = <>
 <div style={{ gridColumn:"1 / -1", display:"grid", gridTemplateColumns:"minmax(0,1.3fr) minmax(0,1fr)", gap:10 }}>{validezField}{mentalField}</div>
 <div style={{ gridColumn:"1 / -1" }}>{confField}</div>
 {heading(T("Resultado"))}
-{numField("capital", T("Capital arriesgado ($)"), "100", true)}
+{numField("capital", T("Capital invertido ($)"), "100")}
 {numField("rr", T("Resultado (R)"), "2.5 o -1")}
 <div><label style={lbl}>{T("P&L ($)")}</label><input value={pnlCalc === null ? "—" : pnlCalc.toFixed(2)} readOnly disabled style={{ ...inp, opacity:0.7 }}/></div>
 {numField("mfe", "MFE (R)", "3")}
@@ -2294,6 +2296,43 @@ return (
       {(reqMsg || formError) && <div role="alert" style={{ color:G.red, fontSize:11, marginTop:10 }}>{reqMsg || formError}</div>}
         <button onClick={submit} disabled={saving} style={{ background:G.accent, color:G.bg, border:"none", borderRadius:7, padding:"10px 22px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 }}>{initial?.id?T("Actualizar"):T("Guardar")}</button>
         <button onClick={cancel} style={{ background:"none", border:`1px solid ${G.border}`, color:G.textSec, borderRadius:7, padding:"10px 16px", cursor:"pointer", fontSize:11 }}>{T("Cancelar")}</button>
+      </div>
+    </div>
+  );
+}
+
+// Varios meses en un periodo: galería horizontal (de más antiguo a más reciente) con flechas para avanzar de 1 en 1.
+function CalendarGallery({ months, renderMonth }) {
+  const ms = useMemo(() => [...months].sort((a, b) => (a.y - b.y) || (a.m - b.m)), [months]);
+  const sig = ms.map(m => `${m.y}-${m.m}`).join(",");
+  const start = (() => { const n = new Date(), i = ms.findIndex(m => m.y === n.getFullYear() && m.m === n.getMonth()); return i >= 0 ? i : ms.length - 1; })();
+  const ref = useRef(null), [idx, setIdx] = useState(start);
+  const scrollTo = (i, smooth) => { const c = ref.current?.children[i]; if (c) ref.current.scrollTo({ left:c.offsetLeft, behavior:smooth ? "smooth" : "auto" }); };
+  useEffect(() => { scrollTo(start, false); setIdx(start); }, [sig]);   // al cambiar de periodo arranca en el mes actual (o el más reciente)
+  const onScroll = () => {
+    const el = ref.current; if (!el) return;
+    let best = 0, d = Infinity;
+    [...el.children].forEach((c, i) => { const x = Math.abs(c.offsetLeft - el.scrollLeft); if (x < d) { d = x; best = i; } });
+    setIdx(best);
+  };
+  const go = i => scrollTo(Math.max(0, Math.min(ms.length - 1, i)), true);
+  const arrow = (dir, disabled) => (
+    <button type="button" onClick={() => go(idx + dir)} disabled={disabled} aria-label={dir < 0 ? "Mes anterior" : "Mes siguiente"}
+      style={{ width:32, height:32, borderRadius:"50%", background:G.surface, border:`1px solid ${G.border}`, color:G.textPrimary, cursor:disabled ? "default" : "pointer", opacity:disabled ? 0.35 : 1, display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+      <span style={{ display:"flex", transform:dir < 0 ? "rotate(180deg)" : "none" }}><Icon name="chevR" size={14}/></span>
+    </button>
+  );
+  return (
+    <div>
+      <div style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:12, marginBottom:10 }}>
+        {arrow(-1, idx <= 0)}
+        <div style={{ display:"flex", alignItems:"center", gap:6 }}>
+          {ms.map((m, i) => <button key={i} type="button" onClick={() => go(i)} aria-label={`${m.m + 1}/${m.y}`} style={{ width:i === idx ? 18 : 6, height:6, borderRadius:3, border:"none", padding:0, cursor:"pointer", background:i === idx ? G.accent : G.border, transition:"width 0.2s, background 0.2s" }}/>)}
+        </div>
+        {arrow(1, idx >= ms.length - 1)}
+      </div>
+      <div ref={ref} onScroll={onScroll} className="cal-gallery" style={{ position:"relative", display:"flex", gap:12, overflowX:"auto", scrollSnapType:"x mandatory", alignItems:"flex-start" }}>
+        {ms.map(m => <div key={`${m.y}-${m.m}`} style={{ flex:"0 0 100%", minWidth:0, scrollSnapAlign:"start" }}>{renderMonth(m)}</div>)}
       </div>
     </div>
   );
@@ -2356,8 +2395,8 @@ function TradeTable({ trades, onDelete, onEdit, showDelete=true, stacked=false, 
               <td style={{padding:"8px 10px",color:G.textSec,fontSize:10,whiteSpace:"nowrap"}}>{t.sesion}</td>
               <td style={{padding:"8px 10px"}}>${t.capital}</td>
               {!stacked&&<td style={{padding:"8px 10px",fontWeight:500,color:pColor(t.rr)}}>{fmtR(t.rr)}</td>}
-              <td style={{padding:"8px 10px",fontWeight:500,color:tradeVisualColor(t.rr),whiteSpace:"nowrap"}}>{stacked?<>{fmtMoneyTrade(t.pnl)}<div style={{fontSize:10,fontWeight:400,marginTop:2}}>{fmtR(t.rr)}</div></>:fmtD(t.pnl)}</td>
-              <td style={{padding:"8px 10px",textAlign:"center"}}>{t.ejecutado?<span style={{color:G.accent,fontSize:13}}>✓</span>:<span style={{color:G.textMuted,fontSize:13}}>—</span>}</td>
+              <td style={{padding:"8px 10px",fontWeight:500,color:tradeVisualColor(t.rr),whiteSpace:"nowrap"}}>{stacked?(t.ejecucion==="no_entry"?"—":<>{fmtMoneyTrade(t.pnl)}<div style={{fontSize:10,fontWeight:400,marginTop:2}}>{fmtR(t.rr)}</div></>):fmtD(t.pnl)}</td>
+              <td style={{padding:"8px 10px",textAlign:"center"}}>{t.ejecutado?<span style={{color:G.accent,fontSize:13}}>✓</span>:t.ejecucion==="no_entry"?<span style={{color:G.textMuted,fontSize:9,letterSpacing:"0.06em",textTransform:"uppercase",whiteSpace:"nowrap"}}>No entry</span>:<span style={{color:G.textMuted,fontSize:13}}>—</span>}</td>
               <td style={{padding:"8px 10px"}}><SetupChip setup={t.setup}/></td>
               <td style={{padding:"8px 10px"}}><ValidityStars G={G} value={Number(t.validez)||0} size={12}/></td>
               <td style={{padding:"8px 10px"}}><div style={{display:"flex",gap:4,flexWrap:"wrap"}}>{(t.confluencias||[]).map(c=><span key={c} style={{fontSize:9,background:G.blueDim,color:G.blue,borderRadius:10,padding:"1px 7px",border:`1px solid ${G.blue}33`,whiteSpace:"nowrap"}}>{c}</span>)}</div></td>
@@ -4148,12 +4187,15 @@ export default function App() {
   const STYLE = useMemo(() => makeStyle(tokens), [tokens]);
 
   const {
-    trades, loading, error, syncing,
+    trades: allTrades, loading, error, syncing,
     addTrade:    addTradeAsync,
     updateTrade: updateTradeAsync,
     deleteTrade: deleteTradeAsync,
     seedFromSample, reload,
   } = useTrades(TRADES_OPTIONS);
+  // «No entry» = el setup no tuvo oportunidad de darse: se conserva en el journal (tabla, documento, modal) pero NO es un trade
+  // válido ni un «no ejecutado»: no entra en estadísticas, reportes, missed/avoided ni tasa de ejecución. `trades` = solo los válidos.
+  const trades = useMemo(() => allTrades.filter(t => t.ejecucion !== "no_entry"), [allTrades]);
 
   // ── UI state ──────────────────────────────────────────────────────────────
   // La pestaña activa sale de la URL (ver src/routes.js).
@@ -4485,7 +4527,7 @@ export default function App() {
     setTimeout(() => window.scrollTo({ top:0, behavior:"smooth" }), 80);
   };
   // Documento del trade (Detalles + Thread): se abre desde una fila de la tabla o desde el modal del día.
-  const tradesById = useMemo(() => new Map(trades.map(t => [t.id, t])), [trades]);
+  const tradesById = useMemo(() => new Map(allTrades.map(t => [t.id, t])), [allTrades]);
   const docTrade = docTradeId ? tradesById.get(docTradeId) : null;
   const docList = useMemo(() => docIds.filter(id => tradesById.has(id)), [docIds, tradesById]);
   const closeDoc = useCallback(() => { setDocTradeId(null); setTimeout(() => window.scrollTo(0, docScroll.current), 30); }, []);
@@ -4726,7 +4768,9 @@ export default function App() {
         {tab === "trades" && !docTrade && (
           <div className="fade-up">
             {(()=>{
-              const periodTrades = [...filteredTrades].sort((a,b) => parseLocalDate(b.date)-parseLocalDate(a.date));
+              const periodTrades = [...filteredTrades].sort((a,b) => parseLocalDate(b.date)-parseLocalDate(a.date));   // válidos (estadísticas)
+              // Journal del periodo: TODOS los trades (incluye No entry), recientes arriba. Es también el orden del paso entre documentos.
+              const periodAll = [...filterByPeriod(allTrades, tf, tfPeriod)].sort((a,b) => parseLocalDate(b.date)-parseLocalDate(a.date) || (b.hora||"").localeCompare(a.hora||""));
               const monthLabel = periodLabel(tf, tfPeriod);
               // Meses que muestra el calendario: los del periodo elegido.
               const ym = d => ({ y:d.getFullYear(), m:d.getMonth() });
@@ -4740,7 +4784,7 @@ export default function App() {
             <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:18 }}>
               <div>
                 <h1 style={{ fontFamily:G.fontUI, fontSize:22, fontWeight:500, letterSpacing:"-0.03em", marginBottom:2 }}>{T("Trades")}</h1>
-                <p style={{ fontSize:11, color:G.textSec }}>{periodTrades.length} {T("registros en")} {monthLabel} {USE_SUPABASE ? "· Supabase" : "· Demo"}</p>
+                <p style={{ fontSize:11, color:G.textSec }}>{periodAll.length} {T("registros en")} {monthLabel} {USE_SUPABASE ? "· Supabase" : "· Demo"}</p>
               </div>
               <div style={{ display:"flex", gap:8, alignItems:"center" }}>
                 {USE_SUPABASE && trades.length === 0 && (
@@ -4790,13 +4834,17 @@ export default function App() {
                 </>
               );
             })()}
-            <div style={{ display:"grid", gap:14, marginBottom:14 }}>{calMonths.map(({y,m}) => <TradingCalendar key={`${y}-${m}`} trades={filteredTrades} viewYear={y} viewMonth={m} hideNav onDayClick={setDayOpen}/>)}</div>
+            <div style={{ marginBottom:14 }}>
+              {calMonths.length > 1
+                ? <CalendarGallery months={calMonths} renderMonth={({y,m}) => <TradingCalendar trades={filteredTrades} viewYear={y} viewMonth={m} hideNav onDayClick={setDayOpen}/>}/>
+                : calMonths.map(({y,m}) => <TradingCalendar key={`${y}-${m}`} trades={filteredTrades} viewYear={y} viewMonth={m} hideNav onDayClick={setDayOpen}/>)}
+            </div>
             <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18 }}>
-              <TradesToolbar trades={periodTrades} G={G} Icon={Icon}>{shown => (<>
-                <TradeTable stacked onOpen={t => openTrade(t, shown.map(x => x.id))} trades={shown} onDelete={deleteTrade} onEdit={t=>{setEditTrade(t);setAddOpen(false);window.scrollTo({top:0,behavior:'smooth'});}} showDelete={true}/>
+              <TradesToolbar trades={periodAll} G={G} Icon={Icon}>{shown => (<>
+                <TradeTable stacked onOpen={t => openTrade(t, periodAll.map(x => x.id))} trades={shown} onDelete={deleteTrade} onEdit={t=>{setEditTrade(t);setAddOpen(false);window.scrollTo({top:0,behavior:'smooth'});}} showDelete={true}/>
                 {!shown.length && (
                   <div style={{ textAlign:"center", padding:"28px 0", color:G.textMuted, fontSize:12 }}>
-                    {periodTrades.length ? "Sin resultados para la búsqueda o los filtros." : `${T("Sin trades en")} ${monthLabel}.`}
+                    {periodAll.length ? "Sin resultados para la búsqueda o los filtros." : `${T("Sin trades en")} ${monthLabel}.`}
                   </div>
                 )}
               </>)}</TradesToolbar>
@@ -4804,7 +4852,7 @@ export default function App() {
             {dayOpen && (()=>{
               const d = parseLocalDate(dayOpen);
               return <DayModal date={dayOpen} title={`${DIAS_ES[d.getDay()]}, ${d.getDate()} ${MESES_ES[d.getMonth()].slice(0,3)} ${d.getFullYear()}`}
-                trades={trades.filter(t=>t.date===dayOpen)} onClose={closeDay} onAdd={addTradeOnDay} onOpenTrade={t => openTrade(t, trades.filter(x => x.date === dayOpen).sort((a, b) => (a.hora || "").localeCompare(b.hora || "")).map(x => x.id))}
+                trades={allTrades.filter(t=>t.date===dayOpen)} onClose={closeDay} onAdd={addTradeOnDay} onOpenTrade={t => openTrade(t, periodAll.map(x => x.id))}
                 ui={{ G, Icon, fmtR, money:fmtMoneyTrade, color:tradeVisualColor, market:marketLabel }}/>;
             })()}
               </>);
@@ -6027,7 +6075,7 @@ export default function App() {
                 { fmt:"csv",  icon:"📋", label:"CSV (.csv)",   sub:"Compatible con cualquier app", col:G.blue },
                 { fmt:"json", icon:"💾", label:"Backup (.json)",sub:"Respaldo completo del dashboard", col:"#a78bfa" },
               ].map(opt=>(
-                <button key={opt.fmt} onClick={()=>{ opt.fmt==="json"?exportJSON(trades):opt.fmt==="csv"?exportCSV(trades):exportXLSX(trades); setExportModal(false); }}
+                <button key={opt.fmt} onClick={()=>{ opt.fmt==="json"?exportJSON(allTrades):opt.fmt==="csv"?exportCSV(allTrades):exportXLSX(allTrades); setExportModal(false); }}
                   style={{ display:"flex", alignItems:"center", gap:14, background:`${opt.col}0e`, border:`1px solid ${opt.col}33`, borderRadius:10, padding:"14px 16px", cursor:"pointer", textAlign:"left", transition:"all 0.15s" }}>
                   <span style={{ fontSize:24, flexShrink:0 }}>{opt.icon}</span>
                   <div>
@@ -6201,7 +6249,7 @@ export default function App() {
                 Cancelar
               </button>
               <button onClick={async ()=>{
-                  const existingIds = new Set(trades.map(t=>t.id));
+                  const existingIds = new Set(allTrades.map(t=>t.id));
                   const newTrades   = importConfirm.trades.filter(t=>!existingIds.has(t.id));
                   let ok=0, fail=0;
                   for(const t of newTrades){ try{ await addTrade(t); ok++; }catch{ fail++; } }
