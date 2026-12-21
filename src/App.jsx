@@ -239,7 +239,7 @@ function makeStyle(G) { return `
   .tabs-scroll::-webkit-scrollbar{display:none}
   .page-pad{padding:18px 24px 48px}
   .px-page{padding-left:24px;padding-right:24px}
-  .kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  .kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.kpi-mobile{display:none}
   .hero-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .split-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .hide-sm{display:inline}
@@ -247,7 +247,7 @@ function makeStyle(G) { return `
   @media(max-width:640px){
     .page-pad{padding:14px 14px 40px}
     .px-page{padding-left:14px;padding-right:14px}
-    .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.kpi-desktop{display:none}.kpi-mobile{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
     .hero-grid{gap:8px}
     .hero-ring{top:14px;right:14px}
     .hero-ring>div{transform:scale(0.62);transform-origin:top right}
@@ -2215,7 +2215,7 @@ const [tried, setTried] = useState(false);   // se intentó guardar con datos pe
   function toggleConf(c){setF(p=>({...p,confluencias:p.confluencias.includes(c)?p.confluencias.filter(x=>x!==c):[...p.confluencias,c]}));}
   const ejec = f.ejecucion || (f.ejecutado === false ? "no" : "yes");
   const noEntry = ejec === "no_entry";
-  const missingNow = [!String(f.pair || "").trim() && ["pair","Activo"], !f.setup && ["setup","Setup"], !f.direction && ["direction","Dirección"]].filter(Boolean);
+  const missingNow = [!String(f.pair || "").trim() && ["pair","Activo"], !f.setup && ["setup","Setup"], !f.direction && ["direction","Dirección"], !(Number(f.capital) > 0) && ["capital","Capital arriesgado"]].filter(Boolean);
   const reqMsg = tried && missingNow.length ? "Completa los campos obligatorios pendientes: " + missingNow.map(m => m[1]).join(", ") + "." : "";
   const bad = k => tried && missingNow.some(m => m[0] === k) ? { border:`1px solid ${G.red}` } : {};
   function submit(){
@@ -2240,8 +2240,8 @@ const numField = (k, label, ph, req) => <div><label style={lbl}>{label}{req && s
 const dirField = (<div><label style={lbl}>{T("Dirección")}{star}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{[{v:"short",l:"Short"},{v:"long",l:"Long"}].map(d=>{const sel=f.direction===d.v;return(<button key={d.v} type="button" onClick={()=>setF(p=>({...p,direction:p.direction===d.v?null:d.v}))} style={{flex:1,padding:"8px 4px",background:sel?dirColor(d.v)[1]:G.bg,border:`1px solid ${sel?dirColor(d.v)[0]:(bad("direction").border?G.red:G.border)}`,borderRadius:5,color:sel?dirColor(d.v)[0]:G.textSec,cursor:"pointer",fontSize:11,fontFamily:G.fontDisplay,fontWeight:500}}>{T(d.l)}</button>);})}</div></div>);
 const pick = v => setF(p => ({ ...p, ejecucion:v, ...(v === "no_entry" ? { rr:"", mfe:"", mae:"", entry_price:"", exit_time:"", exit_price:"", journey:[] } : {}) }));
 const ejecField = (<div style={{ gridColumn:"span 2" }}><label style={lbl}>{T("Ejecución")}{star}</label><div style={{ display:"flex", flexWrap:"wrap", alignItems:"center", gap:14, paddingTop:6 }}>{[["yes","Ejecutado"],["no","No ejecutado"],["no_entry","No entry"]].map(([v, l]) => <label key={v} style={{ display:"flex", alignItems:"center", gap:8, fontSize:11, cursor:"pointer", color:ejec === v ? (v === "yes" ? G.accent : G.textPrimary) : G.textSec }}><input type="checkbox" checked={ejec === v} onChange={() => pick(v)} style={{ accentColor:G.accent }}/>{T(l)}</label>)}</div></div>);
-const validezField = (<div style={{ gridColumn:"span 2" }}><label style={lbl}>{T("Validez")} — <span style={{color:isValidModel(f.validez)?G.accent:G.red}}>{isValidModel(f.validez)?"Modelo válido":"Modelo no válido"}</span></label><ValidityStars G={G} size={22} value={f.validez} onChange={n=>setF(p=>({...p,validez:n}))}/></div>);
-const confField = (<div><label style={lbl}>{T("Confluencias")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{["Candle Bias","Daily Cycle"].map(c=>{const sel=f.confluencias.includes(c);return(<button key={c} onClick={()=>toggleConf(c)} style={{flex:1,padding:"7px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:9,fontFamily:G.fontMono,lineHeight:1.3}}>{c}</button>);})}</div></div>);
+const validezField = (<div><label style={lbl}>{T("Validez")} — <span style={{color:isValidModel(f.validez)?G.accent:G.red}}>{isValidModel(f.validez)?"Modelo válido":"Modelo no válido"}</span></label><ValidityStars G={G} size={22} value={f.validez} onChange={n=>setF(p=>({...p,validez:n}))}/></div>);
+const confField = (<div><label style={lbl}>{T("Confluencias")}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{["Candle Bias","Daily Cycle","CRT"].map(c=>{const sel=f.confluencias.includes(c);return(<button key={c} onClick={()=>toggleConf(c)} style={{flex:1,padding:"7px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:9,fontFamily:G.fontMono,lineHeight:1.3}}>{c}</button>);})}</div></div>);
 const pnlCalc = !noEntry && String(f.rr ?? "").trim() !== "" && String(f.capital ?? "").trim() !== "" && Number.isFinite(Number(f.rr)) && Number.isFinite(Number(f.capital)) ? Number(f.rr) * Number(f.capital) : null;
 const mentalField = <div><label style={lbl}>{T("Mental State")}</label><select value={f.estado_mental} onChange={set("estado_mental")} style={inp}><option value="">{T("— Sin etiquetar —")}</option><optgroup label={T("▲ Positivo")}>{MENTAL_STATES.filter(m=>m.polarity==="positive").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup><optgroup label={T("▼ Negativo")}>{MENTAL_STATES.filter(m=>m.polarity==="negative").map(m=><option key={m.value} value={m.value}>{m.value}</option>)}</optgroup></select></div>;
 const fields = <>
@@ -2255,12 +2255,10 @@ const fields = <>
 <div><label style={lbl}>{T("Setup")}{star}</label><select value={f.setup} onChange={set("setup")} style={{...inp,...bad("setup")}}><option value="">{T("— Selecciona —")}</option>{[...new Set([...SETUPS, f.setup].filter(Boolean))].map(s=><option key={s}>{s}</option>)}</select></div>
 <div><label style={lbl}>{T("Modelo de ejecución")}</label><input value={f.modelo || ""} onChange={set("modelo")} style={inp}/></div>
 {ejecField}
-{validezField}
-{confField}
-{mentalField}
-<div style={{ gridColumn:"1 / -1" }}><label style={lbl}>{T("Link TradingView")}</label><input value={f.link} onChange={set("link")} placeholder="https://www.tradingview.com/..." style={inp}/></div>
+<div style={{ gridColumn:"1 / -1", display:"grid", gridTemplateColumns:"minmax(0,1.3fr) minmax(0,1fr)", gap:10 }}>{validezField}{mentalField}</div>
+<div style={{ gridColumn:"1 / -1" }}>{confField}</div>
 {heading(T("Resultado"))}
-{numField("capital", T("Capital arriesgado ($)"), "100")}
+{numField("capital", T("Capital arriesgado ($)"), "100", true)}
 {numField("rr", T("Resultado (R)"), "2.5 o -1")}
 <div><label style={lbl}>{T("P&L ($)")}</label><input value={pnlCalc === null ? "—" : pnlCalc.toFixed(2)} readOnly disabled style={{ ...inp, opacity:0.7 }}/></div>
 {numField("mfe", "MFE (R)", "3")}
@@ -2280,6 +2278,7 @@ const fields = <>
     </div>; })}
   {!noEntry && <button type="button" onClick={() => setF(p => ({ ...p, journey:[...(p.journey || []), { id:`${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, type, time:"", price:"", pct:"" }] }))} style={{ background:"none", border:"none", color:G.blue, cursor:"pointer", fontSize:11, padding:"2px 0" }}>{add}</button>}
 </div>)}
+<div style={{ gridColumn:"1 / -1" }}><label style={lbl}>{T("Link TradingView")}</label><input value={f.link} onChange={set("link")} placeholder="https://www.tradingview.com/..." style={inp}/></div>
 </>;
 return (
     <div className="fade-up" style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:20, marginBottom:18 }}>
@@ -4772,12 +4771,23 @@ export default function App() {
             {(()=>{
               const k = calcStats(filteredTrades), r = Number(k.totalR);
               return (
-                <div className="kpi-grid" style={{ marginBottom:14 }}>
-                  <KpiCard label="Net P&L" val={k.total ? fmtMoneyTrade(k.totalPnl) : "—"} col={pColor(k.totalPnl)}/>
-                  <KpiCard label="Win Rate" val={k.total ? `${k.winRate}%` : "—"}/>
-                  <KpiCard label="Total R" val={k.total ? fmtR(r) : "—"} col={pColor(r)}/>
-                  <KpiCard label="Trades" val={periodTrades.length}/>
-                </div>
+                <>
+                  <div className="kpi-grid kpi-desktop" style={{ marginBottom:14 }}>
+                    <KpiCard label="Net P&L" val={k.total ? fmtMoneyTrade(k.totalPnl) : "—"} col={pColor(k.totalPnl)}/>
+                    <KpiCard label="Win Rate" val={k.total ? `${k.winRate}%` : "—"}/>
+                    <KpiCard label="Total R" val={k.total ? fmtR(r) : "—"} col={pColor(r)}/>
+                    <KpiCard label="Trades" val={periodTrades.length}/>
+                  </div>
+                  {/* Móvil: 2 tarjetas — el dato principal grande y el secundario en la esquina superior derecha */}
+                  <div className="kpi-mobile" style={{ marginBottom:14 }}>
+                    <KpiCard label="Net P&L" tag={k.total ? <span style={{ color:pColor(r), fontWeight:500 }}>{fmtR(r)}</span> : null}>
+                      <BigNum value={k.total ? fmtMoneyTrade(k.totalPnl) : "—"} col={pColor(k.totalPnl)} size={28}/>
+                    </KpiCard>
+                    <KpiCard label="Win Rate" tag={`${periodTrades.length} ${periodTrades.length === 1 ? "trade" : "trades"}`}>
+                      <BigNum value={k.total ? `${k.winRate}%` : "—"} size={28}/>
+                    </KpiCard>
+                  </div>
+                </>
               );
             })()}
             <div style={{ display:"grid", gap:14, marginBottom:14 }}>{calMonths.map(({y,m}) => <TradingCalendar key={`${y}-${m}`} trades={filteredTrades} viewYear={y} viewMonth={m} hideNav onDayClick={setDayOpen}/>)}</div>
