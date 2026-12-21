@@ -8,7 +8,7 @@
 //  · Sin documento vecino (primero/último) se conserva el tirón elástico con su aviso.
 import { useState, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
-import { hasLayers } from "./overlays";
+import { layerCount } from "./overlays";
 
 const PULL_TOUCH = 90, PULL_WHEEL = 650, WHEEL_GAP = 500, WHEEL_STEP = 110, FLICK = 0.6;   // rueda: unas 6 muescas empujando en el borde
 const atTop = () => window.scrollY <= 1;
@@ -23,14 +23,15 @@ const ownScroll = el => {   // campos, diálogos y zonas con scroll vertical pro
 
 // ref: contenedor del documento actual · layerRef: capa del vecino (la pinta quien llama al recibir `onPreview`)
 // onPreview({ dir, id, left, width, top, padB, vh } | null) · onGo(id, scrollY): navega (scrollY: dónde aterriza al retroceder)
-export function useDocumentPager({ enabled, prevId, nextId, onGo, onPreview, layerRef, ref }) {
+// baseLayers: capas que pertenecen al propio documento (p. ej. su entrada de «Atrás»); solo las superiores bloquean el gesto.
+export function useDocumentPager({ enabled, prevId, nextId, onGo, onPreview, layerRef, ref, baseLayers = 0 }) {
   const [pull, setPull] = useState(null);   // solo para el tirón elástico sin vecino: { dir, ready }
-  const live = useRef({}); live.current = { enabled, prevId, nextId, onGo, onPreview, layerRef };
+  const live = useRef({}); live.current = { enabled, prevId, nextId, onGo, onPreview, layerRef, baseLayers };
   const moving = useRef(false), api = useRef({});
   useEffect(() => {
     let start = null, dir = 0, dist = 0, vel = 0, tick = null, wheelAt = 0, armed = null, total = 0, idle = null, g = null, raf = 0, abort = null;
     const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const blocked = t => !live.current.enabled || moving.current || hasLayers() || ownScroll(t);
+    const blocked = t => !live.current.enabled || moving.current || layerCount() > live.current.baseLayers || ownScroll(t);
     const target = d => d > 0 ? live.current.nextId : live.current.prevId;
 
     // Posición de ambas superficies para un avance `dy` (0 → D). Siguiente: el actual sube y el vecino entra por abajo;
@@ -86,7 +87,7 @@ export function useDocumentPager({ enabled, prevId, nextId, onGo, onPreview, lay
       release,
       go: id => {   // el botón «↓ Trade #…»: la misma transición, sin gesto
         const L = live.current, d = id === L.nextId ? 1 : id === L.prevId ? -1 : 0;
-        if (!d || moving.current || !L.enabled || hasLayers() || !ref.current) return L.onGo(id, 0);
+        if (!d || moving.current || !L.enabled || layerCount() > L.baseLayers || !ref.current) return L.onGo(id, 0);
         release();
         if (!begin(d)) return L.onGo(id, 0);
         commit(320);

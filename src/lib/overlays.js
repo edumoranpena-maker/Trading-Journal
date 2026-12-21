@@ -34,6 +34,7 @@ function release() {                    // cierre desde la interfaz: retira su e
 }
 
 export const hasLayers = () => stack.length > 0;   // hay un modal, menú, visor o composer abierto
+export const layerCount = () => stack.length;      // cuántas capas hay abiertas (el documento de Trades cuenta como una propia)
 
 export function useOverlayHost() {
   const navigate = useNavigate(), location = useLocation();
