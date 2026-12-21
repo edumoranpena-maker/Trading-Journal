@@ -47,12 +47,19 @@ export default function DayModal({ date, title, trades, onClose, onAdd, onOpenTr
               <span style={{ flex:1, minWidth:0 }}>
                 <span style={{ display:"block", fontSize:13, fontWeight:500 }}>{t.pair}</span>
                 <span style={{ display:"block", fontSize:10, color:G.textSec, marginTop:3, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
-                  {[t.hora?.slice(0, 5), t.sesion, t.setup, !t.ejecutado && "No ejecutado"].filter(Boolean).join(" • ") || market(t)}
+                  {[t.hora?.slice(0, 5), t.sesion, t.setup].filter(Boolean).join(" • ") || market(t)}
                 </span>
               </span>
-              <span style={{ textAlign:"right", color:color(t.rr), whiteSpace:"nowrap" }}>
-                <span style={{ display:"block", fontSize:13, fontWeight:500 }}>{money(t.pnl)}</span>
-                <span style={{ display:"block", fontSize:10, marginTop:3 }}>{fmtR(t.rr)}</span>
+              <span style={{ display:"flex", alignItems:"center", gap:10, flexShrink:0 }}>
+                {!t.ejecutado && (t.ejecucion === "no_entry"
+                  ? <span style={{ fontSize:9, fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase", color:G.textMuted, border:`1px solid ${G.border}`, borderRadius:6, padding:"3px 7px" }}>No entry</span>
+                  : <span style={{ fontSize:9, fontWeight:800, letterSpacing:"0.12em", textTransform:"uppercase", color:"#fff", fontFamily:G.fontDisplay, background:`linear-gradient(135deg, ${G.red}, ${G.red}bb)`, border:`1px solid ${G.red}`, borderRadius:6, padding:"3px 7px", boxShadow:`0 0 12px ${G.red}66, inset 0 1px 0 rgba(255,255,255,0.25)`, transform:"skewX(-8deg)" }}>Missed</span>)}
+                {t.ejecucion !== "no_entry" && (
+                  <span style={{ textAlign:"right", whiteSpace:"nowrap", color:color(t.rr), ...(t.ejecutado ? {} : { textDecoration:"line-through", opacity:0.6 }) }}>
+                    <span style={{ display:"block", fontSize:13, fontWeight:500 }}>{money(t.pnl)}</span>
+                    <span style={{ display:"block", fontSize:10, marginTop:3 }}>{fmtR(t.rr)}</span>
+                  </span>
+                )}
               </span>
               <span style={{ color:G.textMuted }}><Icon name="chevR" size={14}/></span>
             </button>
@@ -61,7 +68,7 @@ export default function DayModal({ date, title, trades, onClose, onAdd, onOpenTr
 
         <div style={{ padding:"0 18px 18px" }}>
           <button onClick={() => onAdd(date)}
-            style={{ background:G.accentDim, color:G.accent, border:`1px solid ${G.accent}55`, borderRadius:8, padding:"9px 18px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 }}>+ Agregar Trade</button>
+            style={{ background:G.blueDim, color:G.blue, border:`1px solid ${G.blue}55`, borderRadius:8, padding:"9px 18px", cursor:"pointer", fontFamily:G.fontDisplay, fontWeight:500, fontSize:12 }}>+ Agregar Trade</button>
         </div>
       </div>
     </div>,

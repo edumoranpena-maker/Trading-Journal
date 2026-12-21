@@ -60,7 +60,7 @@ export default memo(function RealTradeDocument(props) {
   const index = ids.indexOf(tradeId);
   const prevId = index > 0 ? ids[index - 1] : null, nextId = index >= 0 ? ids[index + 1] || null : null;
   const box = useRef(null), layerRef = useRef(null), [editingNow, setEditingNow] = useState(false), [preview, setPreview] = useState(null);
-  const { pull, go, release } = useDocumentPager({ enabled:index >= 0 && !editingNow, prevId, nextId, onGo, onPreview:setPreview, layerRef, ref:box });
+  const { pull, go, release } = useDocumentPager({ enabled:index >= 0 && !editingNow, prevId, nextId, onGo, onPreview:setPreview, layerRef, ref:box, baseLayers:1 });   // 1 = la capa del propio documento (Atrás)
   useLayoutEffect(() => { release(); }, [tradeId]);   // el trade ya cambió: se retira la capa vecina en el mismo fotograma
   useNeighborThreads(tab === "thread" && index >= 0, tradeId, [nextId, prevId].filter(Boolean));
   const goal = pull && byId.get(pull.dir > 0 ? nextId : prevId);
