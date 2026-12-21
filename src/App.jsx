@@ -237,6 +237,7 @@ function makeStyle(G) { return `
   .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
   .tabs-scroll{display:flex;overflow-x:auto;scrollbar-width:none}
   .tabs-scroll::-webkit-scrollbar{display:none}
+  .no-sb{scrollbar-width:none}.no-sb::-webkit-scrollbar{display:none}
   .cal-gallery{scrollbar-width:none}.cal-gallery::-webkit-scrollbar{display:none}
   .page-pad{padding:18px 24px 48px}
   .px-page{padding-left:24px;padding-right:24px}
@@ -761,6 +762,9 @@ import TradesToolbar from "./components/trades/TradesToolbar";
 import { VALID_MIN_STARS } from "./lib/validity";
 import { signOut } from "./lib/auth";
 import RealTradeDocument from "./components/trades/RealTradeDocument";
+import MarketBreakdownCard from "./components/overview/MarketBreakdownCard";
+import SessionMapCard from "./components/overview/SessionMapCard";
+import { normalizeSession } from "./lib/sessions";
 import { deleteThreadMedia as deleteTradeThreadMedia } from "./services/tradeThreadService";
 import { useLocation, useNavigate } from "react-router";
 import { PATHS, parsePath } from "./routes";
@@ -1874,10 +1878,12 @@ function TradingCalendar({ trades, viewYear: extYear, viewMonth: extMonth, onMon
   );
 }
 
-function OverviewSection({ trades, tf: analTf, period: analPeriod }) {
+function OverviewSection({ trades, tf: analTf, period: analPeriod, unit: unitProp, onUnit }) {
   const { T: Tr } = useContext(SettingsCtx);
   const [chartType, setChartType] = useState("bar");
-  const [unit, setUnit] = useState("R");
+  // El toggle R/USD puede ser compartido con las tarjetas del Overview (unit/onUnit); sin props funciona por su cuenta.
+  const [localUnit, setLocalUnit] = useState("R");
+  const unit = unitProp ?? localUnit, setUnit = onUnit ?? setLocalUnit;
   const { theme } = useContext(SettingsCtx);
   const labelColor = theme === "light" ? "#555" : "#ccc";
 
@@ -2197,6 +2203,36 @@ function GroupBars({ data, barColor }) {
   );
 }
 
+// Selector desplegable de selección múltiple (mismo aspecto que los selects de Setup y Estado mental).
+function MultiSelect({ G, style, options, value, onChange, placeholder }) {
+  const [open, setOpen] = useState(false), ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = e => { if (!ref.current?.contains(e.target)) setOpen(false); }, esc = e => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away); document.addEventListener("touchstart", away); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("touchstart", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const toggle = o => onChange(value.includes(o) ? value.filter(x => x !== o) : [...value, o]);
+  return (
+    <div ref={ref} style={{ position:"relative" }}>
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(o => !o)}
+        style={{ ...style, width:"100%", textAlign:"left", display:"flex", alignItems:"center", justifyContent:"space-between", gap:6, cursor:"pointer", color:value.length ? G.textPrimary : G.textMuted }}>
+        <span style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{value.length ? value.join(", ") : placeholder}</span>
+        <span aria-hidden style={{ fontSize:9, color:G.textSec }}>▾</span>
+      </button>
+      {open && (
+        <div role="listbox" aria-multiselectable="true" style={{ position:"absolute", zIndex:30, top:"calc(100% + 4px)", left:0, minWidth:"100%", background:G.surfaceAlt, border:`1px solid ${G.borderHov}`, borderRadius:10, padding:4, boxShadow:"0 12px 30px rgba(0,0,0,0.5)" }}>
+          {options.map(o => (
+            <label key={o} role="option" aria-selected={value.includes(o)} style={{ display:"flex", alignItems:"center", gap:8, padding:"8px 10px", borderRadius:8, cursor:"pointer", fontSize:12, color:value.includes(o) ? G.textPrimary : G.textSec, whiteSpace:"nowrap" }}>
+              <input type="checkbox" checked={value.includes(o)} onChange={() => toggle(o)}/>{o}
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Formulario de Trades reales: los campos de Backtesting + los propios de Trades (Mental State, Link). Sin P&L (se calcula solo) ni posts (van en el Thread).
 // Obligatorios: Activo, Setup, Ejecución y Dirección. Fecha y hora arrancan en el momento actual y la sesión se deduce de la hora.
 function RealTradeForm({ initial, onSave, onCancel, saving, draftId }) {
@@ -2252,7 +2288,7 @@ const fields = <>
 <div><label style={lbl}>{T("Activo")}{star}</label><input value={f.pair} onChange={e=>setF(p=>({...p,pair:e.target.value.toUpperCase()}))} placeholder="EUR/USD, XAU..." style={{...inp,...bad("pair")}}/></div>
 <div><label style={lbl}>{T("Sesión")}</label><select value={f.sesion} onChange={e=>{const v=e.target.value;setF(p=>({...p,sesion:v,sesionManual:true}));}} style={inp}>{[...new Set([...BT_SESIONES, f.sesion])].map(s=><option key={s}>{s}</option>)}</select></div>
 {dirField}
-<div style={{ gridColumn:"span 2" }}><label style={lbl}>{lang === "en" ? "Account" : "Cuenta"}</label><div style={{display:"flex",gap:6,paddingTop:2}}>{["Live","Funded","Demo"].map(c=>{const sel=(f.cuentas||[]).includes(c);return(<button key={c} type="button" onClick={()=>setF(p=>({...p,cuentas:(p.cuentas||[]).includes(c)?p.cuentas.filter(x=>x!==c):[...(p.cuentas||[]),c]}))} style={{flex:1,padding:"7px 4px",background:sel?G.blueDim:G.bg,border:`1px solid ${sel?G.blue:G.border}`,borderRadius:5,color:sel?G.blue:G.textSec,cursor:"pointer",fontSize:9,fontFamily:G.fontMono,lineHeight:1.3}}>{c}</button>);})}</div></div>
+<div><label style={lbl}>{lang === "en" ? "Account" : "Cuenta"}</label><MultiSelect G={G} style={inp} options={["Live","Funded","Demo"]} value={f.cuentas||[]} onChange={v=>setF(p=>({...p,cuentas:v}))} placeholder={lang === "en" ? "Select…" : "Selecciona…"}/></div>
 {heading(T("Setup y ejecución"))}
 <div><label style={lbl}>{T("Setup")}{star}</label><select value={f.setup} onChange={set("setup")} style={{...inp,...bad("setup")}}><option value="">{T("— Selecciona —")}</option>{[...new Set([...SETUPS, f.setup].filter(Boolean))].map(s=><option key={s}>{s}</option>)}</select></div>
 <div><label style={lbl}>{T("Modelo de ejecución")}</label><input value={f.modelo || ""} onChange={set("modelo")} style={inp}/></div>
@@ -4290,6 +4326,8 @@ export default function App() {
   const [dayOpen,    setDayOpen]   = useState(null);  // "YYYY-MM-DD" del modal del día
   const [newDate,    setNewDate]   = useState(null);  // fecha precargada en Nuevo Trade
   const [docTradeId, setDocTradeId] = useState(null);  // trade real abierto en su documento
+  const [ovUnit, setOvUnit] = useState("R");            // toggle R/USD del Overview (gráfico + tarjetas)
+  const [tradesPreset, setTradesPreset] = useState(null); // filtro que llega desde el Overview (p. ej. una sesión)
   const [docIds, setDocIds] = useState([]);            // orden de la lista desde la que se abrió (paso entre trades)
   const docScroll = useRef(0);
   // Toast temporal tras una operación exitosa sobre un trade — el usuario se
@@ -4521,6 +4559,13 @@ export default function App() {
 
   useEffect(() => { if (!addOpen) setNewDate(null); }, [addOpen]);
   useEffect(() => { if (tab !== "trades") { setDayOpen(null); setDocTradeId(null); } }, [tab]);
+  const prevTab = useRef(tab);
+  useEffect(() => { if (prevTab.current === "trades" && tab !== "trades") setTradesPreset(null); prevTab.current = tab; }, [tab]);   // el filtro vive mientras se está en Trades
+  // «Ver todos →» del Overview: abre Trades con el filtro de sesión (periodo y cuenta activos se conservan: son globales).
+  const openSessionInTrades = id => {
+    setTradesPreset(id ? { id, label:`${T("Sesión")}: ${id}`, match:t => normalizeSession(t.sesion) === id } : null);
+    setTab("trades");
+  };
   const closeDay = useCallback(() => setDayOpen(null), []);
   const addTradeOnDay = date => {
     setDayOpen(null); setEditTrade(null); setNewDate(date); setAddOpen(true);
@@ -4688,14 +4733,14 @@ export default function App() {
                 ring={<SegRing size={76} segments={[{n:stats.wins,color:G.accent},{n:stats.bes,color:G.surfaceHov},{n:stats.losses,color:G.red}]} center={stats.total} centerSub="trades"/>}
                 sub={<><span style={{ color:G.accent }}>{stats.wins}W</span><span style={{ color:G.textMuted }}>·</span><span style={{ color:G.red }}>{stats.losses}L</span><span style={{ color:G.textMuted }}>·</span><span>{stats.bes}BE</span></>}/>
               <HeroStat label={T("Profit")}
-                value={stats.execCount < 4 ? "—" : Math.abs(stats.totalPnl) >= 1000 ? fmtNum1(stats.totalPnl) : `${stats.totalPnl<0?"-":""}${fmtNum1(stats.totalPnl)}`}
-                prefix={stats.execCount >= 4 && Math.abs(stats.totalPnl) >= 1000 ? (stats.totalPnl<0?"-$":"$") : undefined}
-                unit={stats.execCount >= 4 && Math.abs(stats.totalPnl) < 1000 ? "$" : undefined}
+                value={stats.execCount < 1 ? "—" : Math.abs(stats.totalPnl) >= 1000 ? fmtNum1(stats.totalPnl) : `${stats.totalPnl<0?"-":""}${fmtNum1(stats.totalPnl)}`}
+                prefix={stats.execCount > 0 && Math.abs(stats.totalPnl) >= 1000 ? (stats.totalPnl<0?"-$":"$") : undefined}
+                unit={stats.execCount > 0 && Math.abs(stats.totalPnl) < 1000 ? "$" : undefined}
                 tint={stats.totalPnl < 0 ? G.red : G.accent}
-                col={stats.execCount >= 4 ? (stats.totalPnl<0?G.red:G.textPrimary) : G.textMuted}
-                sub={stats.execCount >= 4
+                col={stats.execCount > 0 ? (stats.totalPnl<0?G.red:G.textPrimary) : G.textMuted}
+                sub={stats.execCount > 0
                   ? <span style={{ color:pColor(parseFloat(stats.totalR)), background:parseFloat(stats.totalR)<0?G.redDim:G.accentDim, borderRadius:999, padding:"2px 10px", fontWeight:500 }}>{fmtR1(stats.totalR)}</span>
-                  : <span style={{ fontSize:11 }}>{T("mín. 4 trades ejecutados")}</span>}/>
+                  : <span style={{ fontSize:11 }}>{T("Sin trades ejecutados")}</span>}/>
             </div>
 
             {/* Secondary KPIs */}
@@ -4722,8 +4767,14 @@ export default function App() {
             </div>
 
             {/* Performance by period (moved from More Stats) */}
-            <OverviewSection trades={filteredTrades} tf={tf} period={tfPeriod}/>
+            <OverviewSection trades={filteredTrades} tf={tf} period={tfPeriod} unit={ovUnit} onUnit={setOvUnit}/>
 
+            <div className="split-2" style={{ marginBottom:12 }}>
+              <MarketBreakdownCard G={G} T={T} trades={filteredTrades} unit={ovUnit} header={<SectionHeader title={T("Por Mercado")}/>}
+                marketOf={marketLabel} getResult={getResult} fmtR={fmtR} fmtMoney={fmtD} color={pColor}/>
+              <SessionMapCard G={G} T={T} trades={filteredTrades} unit={ovUnit} header={<SectionHeader title={T("Por Sesión")}/>}
+                getResult={getResult} fmtR={fmtR} fmtMoney={fmtD} color={pColor} onViewAll={openSessionInTrades}/>
+            </div>
             <div style={{ marginBottom:12 }}>{(()=>{
               if(tf==="quarterly"&&tfPeriod){
                 const[yr,qStr]=tfPeriod.split("-Q");
@@ -4743,18 +4794,6 @@ export default function App() {
               else{const sorted=[...filteredTrades].sort((a,b)=>new Date(b.date)-new Date(a.date));const latest=sorted.length?new Date(sorted[0].date):new Date("2026-05-07");seqYear=latest.getFullYear();seqMonth=latest.getMonth();}
               return<ExecSequence trades={filteredTrades} year={seqYear} month={seqMonth}/>;
             })()}</div>
-            <div className="split-2">
-              <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18 }}>
-                <SectionHeader title={T("Por Mercado")}/>
-                {!marketStats.length&&<div style={{color:G.textMuted,fontSize:11}}>{T("Sin datos")}</div>}
-                {marketStats.map(({m,pnl,r,wr,len})=>(<div key={m} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"9px 0",borderBottom:`1px solid ${G.border}`}}><div><div style={{fontSize:12,fontWeight:500,fontFamily:G.fontDisplay}}>{m}</div><div style={{fontSize:10,color:G.textSec}}>{len} {T("trades")} · {wr}% WR</div></div><div style={{textAlign:"right"}}><div style={{fontSize:13,fontWeight:500,color:pColor(pnl),fontFamily:G.fontDisplay}}>{fmtD(pnl)}</div><div style={{fontSize:10,color:pColor(r)}}>{fmtR(r)}</div></div></div>))}
-              </div>
-              <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18 }}>
-                <SectionHeader title={T("Por Sesión")}/>
-                {!sesionStats.length&&<div style={{color:G.textMuted,fontSize:11}}>{T("Sin datos")}</div>}
-                {sesionStats.map(({s,pnl,r,wr,len})=>(<div key={s} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"9px 0",borderBottom:`1px solid ${G.border}`}}><div><div style={{fontSize:12,fontWeight:500,fontFamily:G.fontDisplay}}>{s}</div><div style={{fontSize:10,color:G.textSec}}>{len} {T("trades")} · {wr}% WR</div></div><div style={{textAlign:"right"}}><div style={{fontSize:13,fontWeight:500,color:pColor(pnl),fontFamily:G.fontDisplay}}>{fmtD(pnl)}</div><div style={{fontSize:10,color:pColor(r)}}>{fmtR(r)}</div></div></div>))}
-              </div>
-            </div>
             <EconomicCalendar/>
           </div>
         )}
@@ -4840,7 +4879,7 @@ export default function App() {
                 : calMonths.map(({y,m}) => <TradingCalendar key={`${y}-${m}`} trades={filteredTrades} viewYear={y} viewMonth={m} hideNav onDayClick={setDayOpen}/>)}
             </div>
             <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18 }}>
-              <TradesToolbar trades={periodAll} G={G} Icon={Icon}>{shown => (<>
+              <TradesToolbar trades={periodAll} G={G} Icon={Icon} preset={tradesPreset} onClearPreset={() => setTradesPreset(null)}>{shown => (<>
                 <TradeTable stacked onOpen={t => openTrade(t, periodAll.map(x => x.id))} trades={shown} onDelete={deleteTrade} onEdit={t=>{setEditTrade(t);setAddOpen(false);window.scrollTo({top:0,behavior:'smooth'});}} showDelete={true}/>
                 {!shown.length && (
                   <div style={{ textAlign:"center", padding:"28px 0", color:G.textMuted, fontSize:12 }}>
