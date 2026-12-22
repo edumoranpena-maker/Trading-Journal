@@ -2418,6 +2418,14 @@ function periodMonthList(tf, tfPeriod, list) {
   return latest();
 }
 
+// Devuelve la página a `y`; reintenta mientras el contenido (hilos, imágenes) aún no tiene altura y se cancela si la persona interactúa.
+function settleScroll(y) {
+  if (!y) return;
+  const evs = ["wheel", "touchstart", "keydown", "pointerdown"]; let tries = 0;
+  const done = () => { clearInterval(id); evs.forEach(e => window.removeEventListener(e, done)); };
+  const id = setInterval(() => { window.scrollTo(0, y); if (Math.abs(window.scrollY - y) < 2 || ++tries > 25) done(); }, 100);
+  evs.forEach(e => window.addEventListener(e, done, { passive:true }));
+}
 // Formato solo visual para la pestaña Trades (miles separados) y mercado mostrado.
 const fmtMoneyTrade = v => `${v>=0?"+":"-"}$${Math.abs(v).toLocaleString("en-US",{maximumFractionDigits:0})}`;
 const marketLabel = t => /BTC|ETH|SOL|XRP|USDT|USDC/.test((t.pair||"").toUpperCase()) ? "Crypto" : (t.mercado || detectMercado(t.pair));
@@ -4372,6 +4380,8 @@ export default function App() {
   const [docTradeId, setDocTradeId] = useState(null);  // trade real abierto en su documento
   const [ovUnit, setOvUnit] = useState("R");            // toggle R/USD del Overview (gráfico + tarjetas)
   const [tradesPreset, setTradesPreset] = useState(null); // filtro que llega desde el Overview (p. ej. una sesión)
+  const [docTab, setDocTab] = useState("data");        // pestaña del documento abierto (Detalles / Thread): se conserva al cambiar de sección
+  const docInnerScroll = useRef(0);                  // scroll dentro del documento, para devolverte donde lo dejaste
   const [docIds, setDocIds] = useState([]);            // orden de la lista desde la que se abrió (paso entre trades)
   const docScroll = useRef(0);
   // Toast temporal tras una operación exitosa sobre un trade — el usuario se
@@ -4602,9 +4612,19 @@ export default function App() {
   }
 
   useEffect(() => { if (!addOpen) setNewDate(null); }, [addOpen]);
-  useEffect(() => { if (tab !== "trades") { setDayOpen(null); setDocTradeId(null); } }, [tab]);
+  useEffect(() => { if (tab !== "trades") setDayOpen(null); }, [tab]);   // el documento abierto se conserva al cambiar de sección
   const prevTab = useRef(tab);
-  useEffect(() => { if (prevTab.current === "trades" && tab !== "trades") setTradesPreset(null); prevTab.current = tab; }, [tab]);   // el filtro vive mientras se está en Trades
+  useEffect(() => {
+    if (prevTab.current === "trades" && tab !== "trades") setTradesPreset(null);                                       // el filtro vive mientras se está en Trades
+    if (prevTab.current !== "trades" && tab === "trades" && docTradeId) settleScroll(docInnerScroll.current);           // de vuelta: mismo documento, misma pestaña y mismo scroll
+    prevTab.current = tab;
+  }, [tab]);
+  useEffect(() => {   // recuerda el scroll del documento solo mientras se está en Trades (al irse, la página salta arriba y no debe pisarlo)
+    if (!(tab === "trades" && docTradeId)) return;
+    const h = () => { if (window.location.pathname === sectionPath("trades")) docInnerScroll.current = window.scrollY; };
+    window.addEventListener("scroll", h, { passive:true });
+    return () => window.removeEventListener("scroll", h);
+  }, [tab, docTradeId]);
   // «Ver todos →» del Overview: abre Trades con el filtro de sesión (periodo y cuenta activos se conservan: son globales).
   const openSessionInTrades = id => {
     setTradesPreset(id ? { id, label:`${T("Sesión")}: ${id}`, match:t => normalizeSession(t.sesion) === id } : null);
@@ -4621,9 +4641,9 @@ export default function App() {
   const docList = useMemo(() => docIds.filter(id => tradesById.has(id)), [docIds, tradesById]);
   const closeDoc = useCallback(() => { setDocTradeId(null); setTimeout(() => window.scrollTo(0, docScroll.current), 30); }, []);
   // `ids`: lista que se estaba viendo (tabla filtrada o trades del día); con ella se pasa de un trade al siguiente.
-  const openTrade = (t, ids) => { setDayOpen(null); docScroll.current = window.scrollY; setDocIds(ids?.length ? ids : [t.id]); setDocTradeId(t.id); setTimeout(() => window.scrollTo(0, 0), 0); };
+  const openTrade = (t, ids) => { setDayOpen(null); docScroll.current = window.scrollY; setDocIds(ids?.length ? ids : [t.id]); setDocTab("data"); docInnerScroll.current = 0; setDocTradeId(t.id); setTimeout(() => window.scrollTo(0, 0), 0); };
   const goDoc = useCallback((id, y) => { setDocTradeId(id); setTimeout(() => window.scrollTo(0, y || 0), 0); }, []);
-  useOverlay(!!docTradeId, closeDoc);   // «Atrás» cierra el documento
+  useOverlay(!!docTradeId && tab === "trades", closeDoc);   // «Atrás» cierra el documento; fuera de Trades no hay capa (el documento queda guardado)
 
   async function addTrade(t) {
     setOpError(null);
@@ -4829,7 +4849,7 @@ export default function App() {
 
         {/* ══════════ TRADES ═══════════════════════════════════════════════ */}
         {tab === "trades" && docTrade && (
-          <RealTradeDocument G={G} lang={lang} theme={G.bg} ids={docList} byId={tradesById} tradeId={docTradeId} onGo={goDoc} onClose={closeDoc}
+          <RealTradeDocument G={G} lang={lang} theme={G.bg} tab={docTab} onTab={setDocTab} ids={docList} byId={tradesById} tradeId={docTradeId} onGo={goDoc} onClose={closeDoc}
             Form={RealTradeForm} onUpdate={updateTrade} onDelete={deleteTrade} opError={opError} Avatar={Avatar} avatar={avatar}
             ui={{ money:fmtMoneyTrade, fmtR, color:tradeVisualColor, market:marketLabel }}/>
         )}
