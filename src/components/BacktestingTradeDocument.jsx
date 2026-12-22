@@ -12,11 +12,11 @@ import { usePersistentState, dropDraft } from "../lib/persist";
 import { saveTrade, deleteTrade } from "../services/backtestingService";
 import { tradesRes, threadsRes, tradesActions, useResource } from "../lib/backtestingStore";
 import { forgetViews } from "../lib/viewScroll";
+import { numbering, tradeLabel } from "../lib/tradeNumber";
 
-const numbering = trades => new Map([...trades].sort((x, y) => x.created_at.localeCompare(y.created_at)).map((t, i) => [t.id, i + 1]));   // orden de registro
 const titleOf = (numbers, t) => {
   const number = numbers.get(t.id) || 0;
-  return { number, title:[`Trade #${String(number).padStart(3, "0")}`, tickerOf(t.pair), t.date?.split("-").reverse().join("/")].filter(Boolean).join(" · ") };
+  return { number, title:[tradeLabel(number), tickerOf(t.pair), t.date?.split("-").reverse().join("/")].filter(Boolean).join(" · ") };
 };
 
 const noop = () => {};
