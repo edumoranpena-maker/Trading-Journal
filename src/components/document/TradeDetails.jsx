@@ -1,4 +1,5 @@
 // Pestaña Detalles: ficha de análisis. Solo muestra lo registrado.
+import { tradeLabel } from "../../lib/tradeNumber";
 import { INSTRUMENT_LOGOS, tickerOf } from "../../lib/instrumentLogos";
 import ValidityStars, { isValidModel } from "./ValidityStars";
 
@@ -110,7 +111,7 @@ export default function TradeDetails({ G, lang, trade: t, number, initialCapital
         </h2>
         {hasR && <div className="num" style={{ ...strong, fontSize:28, color:tone(Number(t.rr)), whiteSpace:"nowrap" }}>{signed(Number(t.rr), 1)}R</div>}
       </div>
-      <p className="num" style={{ fontSize:13, color:G.textSec, marginTop:6 }}>{[`Trade #${String(number).padStart(3, "0")}`, date, hm(t.hora)].filter(Boolean).join(" · ")}</p>
+      <p className="num" style={{ fontSize:13, color:G.textSec, marginTop:6 }}>{[tradeLabel(number), date, hm(t.hora)].filter(Boolean).join(" · ")}</p>
     </header>
 
     <section aria-label={L("Resumen","Summary")}><div className="td-metrics">
