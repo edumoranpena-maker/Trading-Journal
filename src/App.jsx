@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback, createContext, useContext } from "react";
+import { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback, createContext, useContext, useId } from "react";
 
 // ─── Settings persistence ──────────────────────────────────────────────────────
 const SETTINGS_KEY = "doersx_settings";
@@ -1593,6 +1593,116 @@ function ExecutionAlignment({ analTrades, G }) {
             </span>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+// Orden cronológico real (fecha, hora, registro): base de toda serie acumulada.
+const chronoCmp = (a, b) => a.date.localeCompare(b.date) || (a.hora||"").localeCompare(b.hora||"") || (a.created_at||"").localeCompare(b.created_at||"");
+
+// ─── Desglose en barras finas (Setup · Confluencias · Validez) ───────────────
+function BreakdownBars({ title, rows, onSelect }) {
+  return (
+    <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18, marginBottom:12 }}>
+      <SectionHeader title={title}/>
+      {!rows.length && <div style={{ color:G.textMuted, fontSize:11, textAlign:"center", padding:"18px 0" }}>Sin datos</div>}
+      <div style={{ display:"flex", flexDirection:"column", gap:10, marginTop:8 }}>
+        {rows.map(row => {
+          const decided = row.wins + row.losses > 0;   // solo BE → no hay win rate
+          const col = !decided ? G.textMuted : row.wr>=60 ? G.accent : row.wr>=40 ? G.yellow : G.red;
+          const avg = row.r / row.total;
+          return (
+            <button key={row.name} type="button" onClick={() => onSelect(row)} style={{ display:"block", width:"100%", background:"none", border:"none", padding:0, cursor:"pointer", textAlign:"left", fontFamily:G.fontUI }}>
+              <span style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", gap:10, marginBottom:5 }}>
+                <span className="num" style={{ minWidth:0, fontSize:10, color:G.textSec, lineHeight:1.5 }}>
+                  <span style={{ fontSize:12, fontWeight:500, color:G.textPrimary, marginRight:6 }}>{row.name}</span>
+                  <span style={{ whiteSpace:"nowrap" }}>{row.wins}W · {row.losses}L · {row.total} {row.total === 1 ? "trade" : "trades"} · </span>
+                  <span style={{ whiteSpace:"nowrap", color:pColor(avg) }}>Avg {fmtR(avg)}</span>
+                </span>
+                <span className="num" style={{ flexShrink:0, fontSize:11, fontWeight:500, color:decided ? G.textPrimary : G.textMuted }}>{decided ? `${row.wr}% WR` : "—"}</span>
+              </span>
+              <span style={{ display:"block", height:4, borderRadius:2, background:G.surfaceAlt, overflow:"hidden" }}>
+                <span style={{ display:"block", height:"100%", width:`${decided ? row.wr : 0}%`, background:col, borderRadius:2 }}/>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ─── Underwater Drawdown (R) ─────────────────────────────────────────────────
+// cum parte de 0 (igual que la tarjeta Drawdown) · peak[i] = max(cum[0..i]) · dd[i] = min(0, cum[i] − peak[i])
+function drawdownSeries(trades) {
+  let cum = 0, peak = 0;
+  const sorted = [...trades].sort(chronoCmp);
+  const points = sorted.map(t => {
+    cum += t.rr; peak = Math.max(peak, cum);
+    return { date:t.date, dd:Math.min(0, Math.round((cum - peak) * 1e6) / 1e6) };
+  });
+  return sorted.length ? [{ date:sorted[0].date, dd:0 }, ...points] : [];
+}
+// Episodio que contiene el punto `i`: desde el último pico hasta recuperarlo (o hasta el último trade del corte).
+function drawdownEpisode(points, i) {
+  let from = i, to = i;
+  while (from > 0 && points[from].dd < 0) from--;
+  while (to < points.length - 1 && points[to].dd < 0) to++;
+  const days = Math.round((parseLocalDate(points[to].date) - parseLocalDate(points[from].date)) / 864e5);
+  return { peakDate:points[from].date, days, recovered:points[to].dd === 0 };
+}
+function UnderwaterDrawdown({ trades }) {
+  const wrapRef = useRef(null), gradId = useId();
+  const [W, setW] = useState(320);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setW(Math.max(240, Math.round(el.clientWidth))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const points = useMemo(() => drawdownSeries(trades), [trades]);
+
+  const n = points.length, min = Math.min(0, ...points.map(p => p.dd));
+  const day = d => parseLocalDate(d).toLocaleDateString("es-ES", { day:"numeric", month:"short" });
+  const plural = d => `${d} ${d === 1 ? "día" : "días"}`;
+  let summary = n ? "Sin drawdown en este período" : "Sin datos";
+  if (min < 0) {
+    const worst = drawdownEpisode(points, points.findIndex(p => p.dd === min));
+    summary = `Máx DD: ${fmtR(min)} · Pico: ${day(worst.peakDate)} · ${worst.recovered ? `Recuperado en ${plural(worst.days)}` : `Sin recuperar: ${plural(worst.days)}`}`;
+    const last = points[n-1].dd < 0 && drawdownEpisode(points, n-1);
+    if (last && last.peakDate !== worst.peakDate) summary += ` · Actual: ${fmtR(points[n-1].dd)}, ${plural(last.days)}`;
+  }
+
+  const H = 150, padL = 44, padR = 8, padT = 8, padB = 22, ph = H - padT - padB;
+  const low = min < 0 ? min : -1;
+  const xs = points.map((_, i) => padL + i / Math.max(1, n - 1) * (W - padL - padR));
+  const ys = points.map(p => padT + p.dd / low * ph);
+  const tone = i => points[i].dd === 0 || points[i].dd > points[i-1].dd ? G.accent : G.red;   // verde: recupera o en pico
+  const line = n > 1 ? smoothPath(xs, ys) : "";
+  const every = Math.max(1, Math.ceil((n - 1) / 8));
+
+  return (
+    <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18, marginBottom:12 }}>
+      <SectionHeader title="Underwater Drawdown (R)"/>
+      <div className="num" style={{ fontSize:11, color:G.textSec, marginBottom:10, lineHeight:1.5 }}>{summary}</div>
+      <div ref={wrapRef}>
+        {n > 1 && <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={summary} style={{ display:"block" }}>
+          <defs>
+            <linearGradient id={gradId} gradientUnits="userSpaceOnUse" x1={xs[0]} x2={xs[n-1]} y1="0" y2="0">
+              {points.slice(1).flatMap((_, k) => [k, k+1].map(j => <stop key={`${k}-${j}`} offset={(xs[j]-xs[0])/(xs[n-1]-xs[0])} stopColor={tone(k+1)}/>))}
+            </linearGradient>
+          </defs>
+          {[0, low/2, low].map(v => <g key={v}>
+            <line x1={padL} x2={W-padR} y1={padT + v/low*ph} y2={padT + v/low*ph} stroke={G.borderHov} strokeWidth="0.7"/>
+            <text x={padL-8} y={padT + v/low*ph + 3} textAnchor="end" fontSize="9" fill={G.textMuted}>{v === 0 ? "0R" : `${v.toFixed(2)}R`}</text>
+          </g>)}
+          <path d={`${line} L${xs[n-1]},${padT} L${xs[0]},${padT} Z`} fill={`url(#${gradId})`} opacity="0.14"/>
+          <path d={line} fill="none" stroke={`url(#${gradId})`} strokeWidth="1.8"/>
+          {n <= 31 && points.map((p, i) => <circle key={i} cx={xs[i]} cy={ys[i]} r="3" fill={i ? tone(i) : G.accent}/>)}
+          {points.map((_, i) => i > 0 && (i - 1) % every === 0 && <text key={i} x={xs[i]} y={H-6} textAnchor="middle" fontSize="9" fill={G.textMuted}>{i}</text>)}
+        </svg>}
       </div>
     </div>
   );
@@ -4694,7 +4804,7 @@ export default function App() {
   const currentMonthTrades = useMemo(() => trades.filter(t=>{const[yr,mo]=t.date.split("-").map(Number);return yr===curYr&&(mo-1)===curMon;}), [trades,curYr,curMon]);
   const filteredTrades = useMemo(() => filterByPeriod(trades,tf,tfPeriod), [trades,tf,tfPeriod]);
   const stats          = useMemo(() => calcStats(filteredTrades), [filteredTrades]);
-  const analTrades     = filteredTrades; // Stats uses the global period from the top bar
+  const analTrades     = useMemo(() => [...filteredTrades].sort(chronoCmp), [filteredTrades]); // corte del período global, en orden cronológico
 
   function groupByKey(arr,key,onlyExec=true){const m={};arr.filter(t=>onlyExec?t.ejecutado:true).forEach(t=>{const k=t[key]||"Otro";if(!m[k])m[k]={wins:0,losses:0,total:0,pnl:0,r:0};const r=getResult(t);if(r==="Win")m[k].wins++;else if(r==="Loss")m[k].losses++;m[k].total++;m[k].pnl+=t.pnl;m[k].r+=t.rr;});return Object.entries(m).sort(([,a],[,b])=>b.pnl-a.pnl).map(([label,d])=>({label,...d}));}
 
@@ -4930,11 +5040,15 @@ export default function App() {
 
         {/* ══════════ DASHBOARD ════════════════════════════════════════════ */}
         {tab === "analisis" && (
-          <nav aria-label={T("Vistas de Stats")} style={{ display:"flex", justifyContent:"center", gap:6, marginBottom:14 }}>
+          <nav aria-label={T("Vistas de Stats")} style={{ display:"flex", marginBottom:10 }}>
             {STATS_VIEWS.map(v => {
               const on = statsView === v.id;
               return <button key={v.id} type="button" onClick={() => setStatsView(v.id)} aria-current={on ? "page" : undefined}
-                style={{ background:on ? G.surfaceHov : "transparent", border:`1px solid ${on ? G.borderHov : G.border}`, borderRadius:999, color:on ? G.textPrimary : G.textMuted, padding:"6px 14px", cursor:"pointer", fontSize:12, fontFamily:G.fontUI, fontWeight:on ? 500 : 400, whiteSpace:"nowrap" }}>{T(v.label)}</button>;
+                style={{ flex:1, background:"none", border:"none", color:on ? G.textPrimary : G.textMuted, padding:"8px 4px", cursor:"pointer", fontSize:13, fontFamily:G.fontUI, fontWeight:on ? 500 : 400, whiteSpace:"nowrap" }}>
+                <span style={{ position:"relative" }}>{T(v.label)}
+                  {on && <span aria-hidden="true" style={{ position:"absolute", left:"calc(100% + 5px)", top:"50%", marginTop:-3, width:6, height:6, borderRadius:"50%", background:G.accent }}/>}
+                </span>
+              </button>;
             })}
           </nav>
         )}
@@ -5198,158 +5312,29 @@ export default function App() {
                 </div>
               );
             })()}
-            {/* Por Setup — horizontal bar chart, full width */}
+            {/* Desgloses + Underwater Drawdown */}
             {(()=>{
               const sysT = analTrades.filter(t=>t.validez>=VALID_MIN_STARS);
-              const setupMap = {};
-              sysT.forEach(t=>{
-                const k = t.setup||"Otro";
-                if(!setupMap[k]) setupMap[k]={wins:0,losses:0,total:0,pnl:0,r:0};
+              const group = (list, keyOf) => Object.values(list.reduce((m, t) => {
+                const key = keyOf(t), g = m[key] || (m[key] = { key, wins:0, losses:0, total:0, pnl:0, r:0 });
                 const res = getSysResult(t);
-                if(res==="Win")  setupMap[k].wins++;
-                if(res==="Loss") setupMap[k].losses++;
-                setupMap[k].total++;
-                setupMap[k].pnl += t.pnl;
-                setupMap[k].r   += t.rr;
-              });
-              const rows = Object.entries(setupMap).map(([setup,d])=>{
-                const wl = d.wins+d.losses;
-                return { setup, wr: wl ? Math.round((d.wins/wl)*100) : 0, wl, ...d };
-              }).sort((a,b)=>b.wr-a.wr);
-
-              if(!rows.length) return (
-                <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18, marginBottom:12 }}>
-                  <SectionHeader title={T("Por Setup")}/>
-                  <div style={{color:G.textMuted,fontSize:11,textAlign:"center",padding:"18px 0"}}>Sin datos</div>
-                </div>
-              );
-
-              const maxWR = 100;
-              return (
-                <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18, marginBottom:12 }}>
-                  <SectionHeader title={T("Por Setup")}/>
-                  <div style={{ display:"flex", flexDirection:"column", gap:10, marginTop:8 }}>
-                    {rows.map(row=>{
-                      const col = row.wr>=60?G.accent:row.wr>=40?G.yellow:G.red;
-                      return(
-                        <button key={row.setup} onClick={()=>setSetupModal(row)}
-                          style={{ background:"none", border:"none", padding:0, cursor:"pointer", textAlign:"left", width:"100%" }}>
-                          <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-                            {/* Label */}
-                            <div style={{ width:72, flexShrink:0, fontSize:10, color:G.textSec, fontFamily:G.fontDisplay, textAlign:"right", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
-                              {row.setup}
-                            </div>
-                            {/* Bar track */}
-                            <div style={{ flex:1, height:20, background:G.surfaceAlt, borderRadius:4, overflow:"hidden", position:"relative" }}>
-                              <div style={{
-                                position:"absolute", left:0, top:0, bottom:0,
-                                width:`${(row.wr/maxWR)*100}%`,
-                                background:`linear-gradient(90deg,${col}99,${col}dd)`,
-                                borderRadius:4,
-                                transition:"width 0.4s cubic-bezier(.4,0,.2,1)"
-                              }}/>
-                            </div>
-                            {/* % label */}
-                            <div style={{ width:36, flexShrink:0, fontSize:11, fontWeight:500, color:col, fontFamily:G.fontMono, textAlign:"right" }}>
-                              {row.wr}%
-                            </div>
-                          </div>
-                          {/* Sub-info: trades count */}
-                          <div style={{ paddingLeft:80, fontSize:8, color:G.textMuted, fontFamily:G.fontMono, marginTop:2 }}>
-                            {row.wins}W · {row.losses}L · {row.total} trades
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
+                if (res==="Win") g.wins++;
+                if (res==="Loss") g.losses++;
+                g.total++; g.pnl += t.pnl; g.r += t.rr;
+                return m;
+              }, {}));
+              const rows = (list, extra) => list.map(g => ({ ...g, ...extra(g), wr:(g.wins+g.losses) ? Math.round(g.wins/(g.wins+g.losses)*100) : 0 })).sort((a,b)=>b.wr-a.wr);
+              const setups = rows(group(sysT, t=>t.setup||"Otro"), g => ({ setup:g.key, name:g.key }));
+              const confs  = rows(confAnalysis, g => ({ name:g.label }));
+              const stars  = rows(group(analTrades, t=>Number(t.validez)>0 ? Number(t.validez) : 0),   // 0 = sin validez (no se mezcla con 1★)
+                g => { const label = g.key>0 ? `${g.key}★` : "Sin validez"; return { n:g.key, label, name:label }; });
+              return (<>
+                <BreakdownBars title={T("Por Setup")} rows={setups} onSelect={setSetupModal}/>
+                <BreakdownBars title={T("Por Confluencias")} rows={confs} onSelect={setConfModal}/>
+                <BreakdownBars title={T("Por Validez")} rows={stars} onSelect={setValidezModal}/>
+                <UnderwaterDrawdown trades={sysT}/>
+              </>);
             })()}
-            {/* Por Confluencias + Por Validez */}
-            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12, marginBottom:12 }}>
-              {/* Por Confluencias */}
-              <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18 }}>
-                <SectionHeader title={T("Por Confluencias")}/>
-                <div style={{ display:"flex", flexDirection:"column", gap:8, marginTop:8 }}>
-                  {(()=>{
-                    const rows = confAnalysis.map(d=>({
-                      label: d.label, wins: d.wins, losses: d.losses,
-                      total: d.total, pnl: d.pnl, r: d.r,
-                      wr: (d.wins+d.losses)>0 ? Math.round((d.wins/(d.wins+d.losses))*100) : 0
-                    })).sort((a,b)=>b.wr-a.wr);
-                    if(!rows.length) return <div style={{color:G.textMuted,fontSize:10,textAlign:"center"}}>Sin datos</div>;
-                    return rows.map(row=>{
-                      const col = row.wr>=60?G.accent:row.wr>=40?G.yellow:G.red;
-                      return(
-                        <button key={row.label} onClick={()=>setConfModal(row)}
-                          style={{ background:"none", border:"none", padding:0, cursor:"pointer", textAlign:"left", width:"100%" }}>
-                          <div style={{ display:"flex", alignItems:"center", gap:6 }}>
-                            <div style={{ width:36, flexShrink:0, fontSize:8, color:G.textSec, fontFamily:G.fontDisplay, textAlign:"right", whiteSpace:"pre-wrap", wordBreak:"break-word", lineHeight:1.3 }}>
-                              {row.label.replace(/ /g,"\n")}
-                            </div>
-                            <div style={{ flex:1, height:16, background:G.surfaceAlt, borderRadius:3, overflow:"hidden", position:"relative" }}>
-                              <div style={{ position:"absolute", left:0, top:0, bottom:0, width:`${row.wr}%`, background:`linear-gradient(90deg,${col}99,${col}dd)`, borderRadius:3, transition:"width 0.4s cubic-bezier(.4,0,.2,1)" }}/>
-                            </div>
-                            <div style={{ width:30, flexShrink:0, fontSize:10, fontWeight:500, color:col, fontFamily:G.fontMono, textAlign:"right" }}>
-                              {row.wr}%
-                            </div>
-                          </div>
-                          <div style={{ paddingLeft:42, fontSize:7, color:G.textMuted, fontFamily:G.fontMono, marginTop:1 }}>
-                            {row.wins}W · {row.losses}L
-                          </div>
-                        </button>
-                      );
-                    });
-                  })()}
-                </div>
-              </div>
-
-              {/* Por Validez */}
-              <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18 }}>
-                <SectionHeader title={T("Por Validez")}/>
-                <div style={{ display:"flex", flexDirection:"column", gap:8, marginTop:8 }}>
-                  {(()=>{
-                    const valMap = {};
-                    analTrades.forEach(t=>{
-                      const k = Number(t.validez)>0 ? t.validez : 0;   // 0 = sin validez (no se mezcla con 1★)
-                      if(!valMap[k]) valMap[k]={wins:0,losses:0,total:0,pnl:0,r:0};
-                      const res = getSysResult(t);
-                      if(res==="Win")  valMap[k].wins++;
-                      if(res==="Loss") valMap[k].losses++;
-                      valMap[k].total++; valMap[k].pnl+=t.pnl; valMap[k].r+=t.rr;
-                    });
-                    const rows = Object.entries(valMap).map(([n,d])=>({
-                      label:parseInt(n)>0?`${n}★`:"Sin validez", n:parseInt(n), wins:d.wins, losses:d.losses,
-                      total:d.total, pnl:d.pnl, r:d.r,
-                      wr:(d.wins+d.losses)>0?Math.round((d.wins/(d.wins+d.losses))*100):0
-                    })).sort((a,b)=>b.wr-a.wr);
-                    if(!rows.length) return <div style={{color:G.textMuted,fontSize:10,textAlign:"center"}}>Sin datos</div>;
-                    return rows.map(row=>{
-                      const col = row.wr>=60?G.accent:row.wr>=40?G.yellow:G.red;
-                      return(
-                        <button key={row.label} onClick={()=>setValidezModal(row)}
-                          style={{ background:"none", border:"none", padding:0, cursor:"pointer", textAlign:"left", width:"100%" }}>
-                          <div style={{ display:"flex", alignItems:"center", gap:6 }}>
-                            <div style={{ flexShrink:0, fontSize:8, color:G.textSec, fontFamily:G.fontDisplay, whiteSpace:"nowrap" }}>
-                              {row.label}
-                            </div>
-                            <div style={{ flex:1, height:16, background:G.surfaceAlt, borderRadius:3, overflow:"hidden", position:"relative" }}>
-                              <div style={{ position:"absolute", left:0, top:0, bottom:0, width:`${row.wr}%`, background:`linear-gradient(90deg,${col}99,${col}dd)`, borderRadius:3, transition:"width 0.4s cubic-bezier(.4,0,.2,1)" }}/>
-                            </div>
-                            <div style={{ width:30, flexShrink:0, fontSize:10, fontWeight:500, color:col, fontFamily:G.fontMono, textAlign:"right" }}>
-                              {row.wr}%
-                            </div>
-                          </div>
-                          <div style={{ fontSize:7, color:G.textMuted, fontFamily:G.fontMono, marginTop:1, textAlign:"right" }}>
-                            {row.wins}W · {row.losses}L
-                          </div>
-                        </button>
-                      );
-                    });
-                  })()}
-                </div>
-              </div>
-            </div>
             {/* Expectancy by Time + System Insight */}
             {(()=>{
               const sysT = analTrades.filter(t=>t.validez>=VALID_MIN_STARS);
