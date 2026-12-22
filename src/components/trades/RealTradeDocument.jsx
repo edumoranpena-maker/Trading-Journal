@@ -53,10 +53,9 @@ function PreviewLayer({ layerRef, p, children }) {
 
 // `ids`: orden de los trades de esta lista · `byId`: todos los trades por id · `theme` solo repinta al cambiar de tema.
 export default memo(function RealTradeDocument(props) {
-  const { ids, byId, tradeId, onGo, onClose, ...view } = props;
+  const { ids, byId, tradeId, onGo, onClose, tab = "data", onTab: setTab, ...view } = props;   // `tab` vive en App: se conserva al cambiar de sección
   const { G, lang } = props;
   const L = (es, en) => lang === "en" ? en : es;
-  const [tab, setTab] = useState("data");
   const index = ids.indexOf(tradeId);
   const prevId = index > 0 ? ids[index - 1] : null, nextId = index >= 0 ? ids[index + 1] || null : null;
   const box = useRef(null), layerRef = useRef(null), [editingNow, setEditingNow] = useState(false), [preview, setPreview] = useState(null);
