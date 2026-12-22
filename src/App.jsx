@@ -1598,6 +1598,142 @@ function ExecutionAlignment({ analTrades, G }) {
   );
 }
 
+// ─── Sistema vs Ejecutor (vive en Analytics) ─────────────────────────────────
+function SystemVsExecutor({ analTrades }) {
+  const sysT  = analTrades.filter(t=>t.validez>=VALID_MIN_STARS);  // all valid setups
+  const execT = analTrades.filter(t=>t.ejecutado);   // all executed trades
+
+  const calcMetrics = (ts, resultFn) => {
+    const wins   = ts.filter(t=>resultFn(t)==="Win");
+    const losses = ts.filter(t=>resultFn(t)==="Loss");
+    const wl     = wins.length + losses.length;
+    const wr     = wl ? (wins.length/wl)*100 : null;
+    const allR   = ts.map(t=>t.rr);
+    const exp    = allR.length ? allR.reduce((s,v)=>s+v,0)/allR.length : null;
+    const grossW = wins.reduce((s,t)=>s+t.rr,0);
+    const grossL = Math.abs(losses.reduce((s,t)=>s+t.rr,0));
+    const pf     = grossL>0 ? grossW/grossL : grossW>0 ? Infinity : null;
+    const avgW   = wins.length   ? grossW/wins.length   : null;
+    const avgL   = losses.length ? -(Math.abs(losses.reduce((s,t)=>s+t.rr,0))/losses.length) : null;
+    // Max drawdown on R equity curve
+    let peak=0, dd=0, running=0;
+    [...ts].sort((a,b)=>new Date(a.date)-new Date(b.date)).forEach(t=>{
+      running+=t.rr; if(running>peak)peak=running;
+      const cur=peak-running; if(cur>dd)dd=cur;
+    });
+    return { count:ts.length, wr, exp, pf, avgW, avgL, dd };
+  };
+
+  const sys  = calcMetrics(sysT, getSysResult);
+  const exec = calcMetrics(execT, getResult);
+
+  const fmtR  = v => v===null?"—":`${v>=0?"+":""}${v.toFixed(2)}R`;
+  const fmtPct= v => v===null?"—":`${v.toFixed(1)}%`;
+  const fmtPF = v => v===null?"—":v===Infinity?"∞":v.toFixed(2);
+  const fmtDD = v => v===null||v===0?"—":`-${v.toFixed(2)}R`;
+
+  const delta = (s,e) => {
+    if(s===null||e===null||s===Infinity||e===Infinity) return null;
+    return e-s;
+  };
+  const devIcon = d => {
+    if(d===null) return "";
+    const abs=Math.abs(d);
+    if(abs<0.05) return "→";
+    return d>0?"↑":"↓";
+  };
+  const devColor = (d, label) => {
+    if(d===null) return G.textMuted;
+    const abs=Math.abs(d);
+    if(abs<0.05) return G.textSec;
+    // For Drawdown, lower executor value (negative delta) is better → green
+    if(label==="Drawdown") return d<0?G.accent:G.red;
+    return d>0?G.accent:G.red;
+  };
+
+  const fmtPnl = v => v===null?"—":`${v>=0?"+":"-"}$${Math.abs(v).toFixed(0)}`;
+  const sysPnl  = sysT.reduce((s,t)=>s+t.pnl,0);
+  const execPnl = execT.reduce((s,t)=>s+t.pnl,0);
+
+  const metrics = [
+    { label:"Trades",      sys:sys.count,  exec:exec.count,  fmtS:`${sys.count}`,  fmtE:`${exec.count}`,  d:exec.count-sys.count,  unit:"" },
+    { label:"Win Rate",    sys:sys.wr,     exec:exec.wr,     fmtS:fmtPct(sys.wr),  fmtE:fmtPct(exec.wr),  d:delta(sys.wr,exec.wr),  unit:"%" },
+    { label:"Expectancy",  sys:sys.exp,    exec:exec.exp,    fmtS:fmtR(sys.exp),   fmtE:fmtR(exec.exp),   d:delta(sys.exp,exec.exp), unit:"R" },
+    { label:"Prof. Factor",sys:sys.pf,     exec:exec.pf,     fmtS:fmtPF(sys.pf),   fmtE:fmtPF(exec.pf),   d:delta(sys.pf,exec.pf),  unit:"" },
+    { label:"P&L",         sys:sysPnl,     exec:execPnl,     fmtS:fmtPnl(sysPnl),  fmtE:fmtPnl(execPnl),  d:delta(sysPnl,execPnl),  unit:"$" },
+    { label:"Avg Win",     sys:sys.avgW,   exec:exec.avgW,   fmtS:fmtR(sys.avgW),  fmtE:fmtR(exec.avgW),  d:delta(sys.avgW,exec.avgW), unit:"R" },
+    { label:"Avg Loss",    sys:sys.avgL,   exec:exec.avgL,   fmtS:fmtR(sys.avgL),  fmtE:fmtR(exec.avgL),  d:delta(sys.avgL,exec.avgL), unit:"R" },
+    { label:"Drawdown",    sys:sys.dd,     exec:exec.dd,     fmtS:fmtDD(sys.dd),   fmtE:fmtDD(exec.dd),   d:delta(sys.dd,exec.dd),  unit:"R" },
+  ];
+
+  // Insight
+  const wrDev  = delta(sys.wr, exec.wr);
+  const expDev = delta(sys.exp, exec.exp);
+  const exRate = sys.count>0?(exec.count/sys.count)*100:null;
+  const insight = (() => {
+    if(!sysT.length) return "Sin datos suficientes para comparar sistema vs ejecutor.";
+    const deviations = [];
+    if(wrDev!==null&&Math.abs(wrDev)>5)  deviations.push(`win rate (${wrDev>0?"+":""}${wrDev.toFixed(1)}%)`);
+    if(expDev!==null&&Math.abs(expDev)>0.3) deviations.push(`expectancy (${expDev>0?"+":""}${expDev.toFixed(2)}R)`);
+    if(exRate!==null&&exRate<70) deviations.push(`ejecución baja (${exRate.toFixed(0)}% de setups válidos ejecutados)`);
+    if(!deviations.length) return "El ejecutor está siguiendo el sistema fielmente. No se detectan desviaciones significativas en la captura del edge.";
+    if(deviations.length===1) return `Se detecta una desviación en ${deviations[0]}. Monitorea esta métrica para evitar pérdida de edge.`;
+    return `Se detectan desviaciones en: ${deviations.join(", ")}. La ejecución está divergiendo del sistema — revisa tu proceso de toma de decisiones.`;
+  })();
+
+  return (<>
+  <div style={{ marginBottom:8 }}>
+    <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:16 }}>
+      <div style={{ width:3, height:18, background:`linear-gradient(180deg,${G.accent},${G.blue})`, borderRadius:2 }}/>
+      <span style={{ fontSize:13, fontWeight:500, fontFamily:G.fontDisplay, letterSpacing:"-0.01em" }}>Sistema vs Ejecutor</span>
+      <div style={{ flex:1, height:1, background:G.border, marginLeft:4 }}/>
+    </div>
+  </div>
+
+  {/* Column headers */}
+  <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr 60px", gap:8, marginBottom:6, paddingLeft:4, paddingRight:4 }}>
+    {["Métrica","Sistema","Ejecutor","Δ"].map((h,i)=>(
+      <div key={h} style={{ fontSize:9, color:G.textPrimary, fontFamily:G.fontDisplay, letterSpacing:"0.08em", textTransform:"uppercase", textAlign:i>0?"center":"left", fontWeight:500 }}>{h}</div>
+    ))}
+  </div>
+
+  {/* Metric rows */}
+  <div style={{ display:"flex", flexDirection:"column", gap:6, marginBottom:16 }}>
+    {metrics.map((m,i)=>{
+      const d   = m.d;
+      const ico = devIcon(d);
+      const col = devColor(d, m.label);
+      const devLabel = d===null?"—":m.label==="Trades"?`${d>0?"+":""}${d}`
+        :m.unit==="%"?`${d>0?"+":""}${d.toFixed(1)}%`
+        :m.unit==="R"?`${d>0?"+":""}${d.toFixed(2)}R`
+        :m.unit==="$"?`${d>=0?"+":"-"}$${Math.abs(d).toFixed(0)}`
+        :`${d>0?"+":""}${d.toFixed(2)}`;
+      return (
+        <div key={m.label} style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr 60px", gap:8, background:G.surfaceAlt, border:`1px solid ${G.border}`, borderRadius:14, padding:"10px 12px", alignItems:"center" }}>
+          <div style={{ fontSize:10, color:G.textPrimary, fontFamily:G.fontDisplay, fontWeight:500 }}>{m.label}</div>
+          <div style={{ fontSize:12, color:G.textSec, fontFamily:G.fontMono, textAlign:"center", fontWeight:400 }}>{m.fmtS}</div>
+          <div style={{ fontSize:12, color:G.textSec, fontFamily:G.fontMono, textAlign:"center", fontWeight:400 }}>{m.fmtE}</div>
+          <div style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:3 }}>
+            <span style={{ fontSize:10, color:col, fontFamily:G.fontMono, whiteSpace:"nowrap", fontWeight:400 }}>{ico} {devLabel}</span>
+          </div>
+        </div>
+      );
+    })}
+  </div>
+
+  <ExecutionAlignment analTrades={analTrades} G={G}/>
+
+  {/* Insight */}
+  <div style={{ background:`${G.accent}0a`, border:`1px solid ${G.accent}30`, borderRadius:10, padding:"13px 16px", marginBottom:32, display:"flex", gap:12, alignItems:"flex-start" }}>
+    <span style={{ fontSize:15, flexShrink:0 }}>🔍</span>
+    <div>
+      <div style={{ fontSize:9, color:G.accent, fontFamily:G.fontDisplay, letterSpacing:"0.12em", textTransform:"uppercase", marginBottom:4 }}>Sistema Insight</div>
+      <div style={{ fontSize:12, color:G.textPrimary, lineHeight:1.65 }}>{insight}</div>
+    </div>
+  </div>
+  </>);
+}
+
 function BWCard({ label, arr, best }) {
   // Best = highest WR (arr[0] after sort desc). Worst = lowest WR (arr[arr.length-1]).
   // If only 1 period exists, show it for Best but show "Sin datos" for Worst
@@ -4250,6 +4386,9 @@ const BRIDGE_VERSION = 1;
 const XPLANNATION_ORIGIN =
   import.meta.env.VITE_XPLANNATION_ORIGIN || "https://REPLACE-WITH-XPLANNATION-ORIGIN";
 
+// Sub-vistas de Stats; la primera es la predeterminada.
+const STATS_VIEWS = [{ id:"sistema", label:"Sistema" }, { id:"ejecutor", label:"Ejecutor" }, { id:"mental", label:"Estado Mental" }];
+
 // ─── MAIN ─────────────────────────────────────────────────────────────────────
 export default function App() {
   // ── Settings (persisted) ─────────────────────────────────────────────────
@@ -4358,6 +4497,10 @@ export default function App() {
     return () => { clearTimeout(timer); window.removeEventListener("scroll", rec); };
   }, [tab, pathname]);
   useEffect(() => restoreScroll(tab === "backtesting" ? undefined : freshUI(tab)?.scroll?.[pathname]), [tab]);
+  // Sub-vista de Stats: vive en la URL (?view=). Period y Account son estado de App, así que no cambian al alternar.
+  const viewParam = new URLSearchParams(search).get("view");
+  const statsView = STATS_VIEWS.some(v => v.id === viewParam) ? viewParam : STATS_VIEWS[0].id;
+  const setStatsView = id => navigate(id === STATS_VIEWS[0].id ? PATHS.analisis : `${PATHS.analisis}?view=${id}`, { replace:true, state:routerLocation.state });
   const [tf,         setTf]        = useState("monthly");
   const [tfPeriod,   setTfPeriod]  = useState("");
   const [account,    setAccount]   = useState(() => loadSettings().account || "main");
@@ -4561,7 +4704,6 @@ export default function App() {
   const weekStats =useMemo(()=>statsByWeekOfMonth(trades),[trades]);
   const monthStats=useMemo(()=>statsByMonth(trades),[trades]);
   const monthlySeqs=useMemo(()=>{const m={};analTrades.filter(t=>t.ejecutado).forEach(t=>{const[yr,mo]=t.date.split("-").map(Number);const mon=mo-1;const k=`${yr}-${String(mon).padStart(2,"0")}`;if(!m[k])m[k]={label:`${MESES_ES[mon]} ${yr}`,trades:[]};m[k].trades.push(t);});return Object.entries(m).sort(([a],[b])=>a>b?1:-1).map(([,v])=>v);},[analTrades]);
-  const tradesByMonth=useMemo(()=>{const m={};analTrades.forEach(t=>{const[yr,mo]=t.date.split("-").map(Number);const mon=mo-1;const k=`${yr}-${String(mon).padStart(2,"0")}`;const lbl=`${MESES_ES[mon]} ${yr}`;if(!m[k])m[k]={label:lbl,trades:[]};m[k].trades.push(t);});return Object.entries(m).sort(([a],[b])=>a>b?-1:1).map(([,v])=>v);},[analTrades]);
   const marketStats=useMemo(()=>MERCADOS.map(m=>{const mt=filteredTrades.filter(t=>t.mercado===m&&t.ejecutado);if(!mt.length)return null;const w=mt.filter(t=>getResult(t)==="Win").length,l=mt.filter(t=>getResult(t)==="Loss").length,wl=w+l;return{m,pnl:mt.reduce((s,t)=>s+t.pnl,0),r:mt.reduce((s,t)=>s+t.rr,0),wr:wl?((w/wl)*100).toFixed(0):"—",len:mt.length};}).filter(Boolean),[filteredTrades]);
   const sesionStats=useMemo(()=>SESIONES.map(s=>{const st=filteredTrades.filter(t=>t.sesion===s&&t.ejecutado);if(!st.length)return null;const w=st.filter(t=>getResult(t)==="Win").length,l=st.filter(t=>getResult(t)==="Loss").length,wl=w+l;return{s,pnl:st.reduce((a,t)=>a+t.pnl,0),r:st.reduce((a,t)=>a+t.rr,0),wr:wl?((w/wl)*100).toFixed(0):"—",len:st.length};}).filter(Boolean),[filteredTrades]);
   const dominantEmotion=useMemo(()=>{const counts={};filteredTrades.forEach(t=>{const s=t.estado_mental;if(s)counts[s]=(counts[s]||0)+1;});if(!Object.keys(counts).length)return null;const top=Object.entries(counts).sort(([,a],[,b])=>b-a)[0];return{state:top[0],count:top[1],total:filteredTrades.length,polarity:getMentalPolarity(top[0])};},[filteredTrades]);
@@ -4787,7 +4929,16 @@ export default function App() {
         </div>}
 
         {/* ══════════ DASHBOARD ════════════════════════════════════════════ */}
-        {(tab === "dashboard" || tab === "analisis") && <PeriodCount count={filteredTrades.length}/>}
+        {tab === "analisis" && (
+          <nav aria-label={T("Vistas de Stats")} style={{ display:"flex", justifyContent:"center", gap:6, marginBottom:14 }}>
+            {STATS_VIEWS.map(v => {
+              const on = statsView === v.id;
+              return <button key={v.id} type="button" onClick={() => setStatsView(v.id)} aria-current={on ? "page" : undefined}
+                style={{ background:on ? G.surfaceHov : "transparent", border:`1px solid ${on ? G.borderHov : G.border}`, borderRadius:999, color:on ? G.textPrimary : G.textMuted, padding:"6px 14px", cursor:"pointer", fontSize:12, fontFamily:G.fontUI, fontWeight:on ? 500 : 400, whiteSpace:"nowrap" }}>{T(v.label)}</button>;
+            })}
+          </nav>
+        )}
+        {["dashboard", "analisis", "analytics"].includes(tab) && <PeriodCount count={filteredTrades.length}/>}
         {tab === "dashboard" && (
           <div className="fade-up">
             {/* Headline stats */}
@@ -5004,6 +5155,7 @@ export default function App() {
           return (
           <div className="fade-up">
 
+            {statsView === "sistema" && <>
             {/* ── SECCIÓN 1: Desempeño del Sistema ── */}
             <div style={{ marginBottom:8 }}>
               <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:16 }}>
@@ -5410,7 +5562,9 @@ export default function App() {
                 </div>
               );
             })()}
+            </>}
 
+            {statsView === "ejecutor" && <>
             {/* ── SECCIÓN 2: Desempeño del Ejecutor ── */}
             <div style={{ marginBottom:8 }}>
               <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:16 }}>
@@ -5680,142 +5834,54 @@ export default function App() {
               </div>
             </div>
 
-            {/* ── SECCIÓN 3: Sistema vs Ejecutor ── */}
-            {(()=>{
-              const sysT  = analTrades.filter(t=>t.validez>=VALID_MIN_STARS);  // all valid setups
-              const execT = analTrades.filter(t=>t.ejecutado);   // all executed trades
-
-              const calcMetrics = (ts, resultFn) => {
-                const wins   = ts.filter(t=>resultFn(t)==="Win");
-                const losses = ts.filter(t=>resultFn(t)==="Loss");
-                const wl     = wins.length + losses.length;
-                const wr     = wl ? (wins.length/wl)*100 : null;
-                const allR   = ts.map(t=>t.rr);
-                const exp    = allR.length ? allR.reduce((s,v)=>s+v,0)/allR.length : null;
-                const grossW = wins.reduce((s,t)=>s+t.rr,0);
-                const grossL = Math.abs(losses.reduce((s,t)=>s+t.rr,0));
-                const pf     = grossL>0 ? grossW/grossL : grossW>0 ? Infinity : null;
-                const avgW   = wins.length   ? grossW/wins.length   : null;
-                const avgL   = losses.length ? -(Math.abs(losses.reduce((s,t)=>s+t.rr,0))/losses.length) : null;
-                // Max drawdown on R equity curve
-                let peak=0, dd=0, running=0;
-                [...ts].sort((a,b)=>new Date(a.date)-new Date(b.date)).forEach(t=>{
-                  running+=t.rr; if(running>peak)peak=running;
-                  const cur=peak-running; if(cur>dd)dd=cur;
-                });
-                return { count:ts.length, wr, exp, pf, avgW, avgL, dd };
-              };
-
-              const sys  = calcMetrics(sysT, getSysResult);
-              const exec = calcMetrics(execT, getResult);
-
-              const fmtR  = v => v===null?"—":`${v>=0?"+":""}${v.toFixed(2)}R`;
-              const fmtPct= v => v===null?"—":`${v.toFixed(1)}%`;
-              const fmtPF = v => v===null?"—":v===Infinity?"∞":v.toFixed(2);
-              const fmtDD = v => v===null||v===0?"—":`-${v.toFixed(2)}R`;
-
-              const delta = (s,e) => {
-                if(s===null||e===null||s===Infinity||e===Infinity) return null;
-                return e-s;
-              };
-              const devIcon = d => {
-                if(d===null) return "";
-                const abs=Math.abs(d);
-                if(abs<0.05) return "→";
-                return d>0?"↑":"↓";
-              };
-              const devColor = (d, label) => {
-                if(d===null) return G.textMuted;
-                const abs=Math.abs(d);
-                if(abs<0.05) return G.textSec;
-                // For Drawdown, lower executor value (negative delta) is better → green
-                if(label==="Drawdown") return d<0?G.accent:G.red;
-                return d>0?G.accent:G.red;
-              };
-
-              const fmtPnl = v => v===null?"—":`${v>=0?"+":"-"}$${Math.abs(v).toFixed(0)}`;
-              const sysPnl  = sysT.reduce((s,t)=>s+t.pnl,0);
-              const execPnl = execT.reduce((s,t)=>s+t.pnl,0);
-
-              const metrics = [
-                { label:"Trades",      sys:sys.count,  exec:exec.count,  fmtS:`${sys.count}`,  fmtE:`${exec.count}`,  d:exec.count-sys.count,  unit:"" },
-                { label:"Win Rate",    sys:sys.wr,     exec:exec.wr,     fmtS:fmtPct(sys.wr),  fmtE:fmtPct(exec.wr),  d:delta(sys.wr,exec.wr),  unit:"%" },
-                { label:"Expectancy",  sys:sys.exp,    exec:exec.exp,    fmtS:fmtR(sys.exp),   fmtE:fmtR(exec.exp),   d:delta(sys.exp,exec.exp), unit:"R" },
-                { label:"Prof. Factor",sys:sys.pf,     exec:exec.pf,     fmtS:fmtPF(sys.pf),   fmtE:fmtPF(exec.pf),   d:delta(sys.pf,exec.pf),  unit:"" },
-                { label:"P&L",         sys:sysPnl,     exec:execPnl,     fmtS:fmtPnl(sysPnl),  fmtE:fmtPnl(execPnl),  d:delta(sysPnl,execPnl),  unit:"$" },
-                { label:"Avg Win",     sys:sys.avgW,   exec:exec.avgW,   fmtS:fmtR(sys.avgW),  fmtE:fmtR(exec.avgW),  d:delta(sys.avgW,exec.avgW), unit:"R" },
-                { label:"Avg Loss",    sys:sys.avgL,   exec:exec.avgL,   fmtS:fmtR(sys.avgL),  fmtE:fmtR(exec.avgL),  d:delta(sys.avgL,exec.avgL), unit:"R" },
-                { label:"Drawdown",    sys:sys.dd,     exec:exec.dd,     fmtS:fmtDD(sys.dd),   fmtE:fmtDD(exec.dd),   d:delta(sys.dd,exec.dd),  unit:"R" },
-              ];
-
-              // Insight
-              const wrDev  = delta(sys.wr, exec.wr);
-              const expDev = delta(sys.exp, exec.exp);
-              const exRate = sys.count>0?(exec.count/sys.count)*100:null;
-              const insight = (() => {
-                if(!sysT.length) return "Sin datos suficientes para comparar sistema vs ejecutor.";
-                const deviations = [];
-                if(wrDev!==null&&Math.abs(wrDev)>5)  deviations.push(`win rate (${wrDev>0?"+":""}${wrDev.toFixed(1)}%)`);
-                if(expDev!==null&&Math.abs(expDev)>0.3) deviations.push(`expectancy (${expDev>0?"+":""}${expDev.toFixed(2)}R)`);
-                if(exRate!==null&&exRate<70) deviations.push(`ejecución baja (${exRate.toFixed(0)}% de setups válidos ejecutados)`);
-                if(!deviations.length) return "El ejecutor está siguiendo el sistema fielmente. No se detectan desviaciones significativas en la captura del edge.";
-                if(deviations.length===1) return `Se detecta una desviación en ${deviations[0]}. Monitorea esta métrica para evitar pérdida de edge.`;
-                return `Se detectan desviaciones en: ${deviations.join(", ")}. La ejecución está divergiendo del sistema — revisa tu proceso de toma de decisiones.`;
-              })();
-
-              return (<>
-              <div style={{ marginBottom:8 }}>
-                <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:16 }}>
-                  <div style={{ width:3, height:18, background:`linear-gradient(180deg,${G.accent},${G.blue})`, borderRadius:2 }}/>
-                  <span style={{ fontSize:13, fontWeight:500, fontFamily:G.fontDisplay, letterSpacing:"-0.01em" }}>Sistema vs Ejecutor</span>
-                  <div style={{ flex:1, height:1, background:G.border, marginLeft:4 }}/>
+            {/* Totales del período + Secuencia de Ejecución */}
+            <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18, marginBottom:32 }}>
+              <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:12 }}>
+                <div style={{ fontSize:9, color:G.textSec, letterSpacing:"0.14em", textTransform:"uppercase", fontFamily:G.fontDisplay }}>{mkTfOpts(T).find(o=>o.id===tf)?.label}</div>
+                <div style={{ textAlign:"right" }}>
+                  {(()=>{const ex=analTrades.filter(t=>t.ejecutado);const pnl=ex.reduce((s,t)=>s+t.pnl,0);const r=ex.reduce((s,t)=>s+t.rr,0);return(<><div style={{fontSize:14,fontWeight:500,fontFamily:G.fontUI,color:pColor(pnl),lineHeight:1,letterSpacing:"-0.03em"}}>{fmtD(pnl)}</div><div style={{fontSize:11,fontWeight:500,fontFamily:G.fontUI,color:pColor(r),letterSpacing:"-0.02em",marginTop:2}}>{fmtR(r)}</div></>);})()} 
                 </div>
               </div>
 
-              {/* Column headers */}
-              <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr 60px", gap:8, marginBottom:6, paddingLeft:4, paddingRight:4 }}>
-                {["Métrica","Sistema","Ejecutor","Δ"].map((h,i)=>(
-                  <div key={h} style={{ fontSize:9, color:G.textPrimary, fontFamily:G.fontDisplay, letterSpacing:"0.08em", textTransform:"uppercase", textAlign:i>0?"center":"left", fontWeight:500 }}>{h}</div>
-                ))}
+              {/* Collapsible Secuencia de Ejecución */}
+              <div style={{ border:`1px solid ${G.border}`, borderRadius:8, overflow:"hidden" }}>
+                <button onClick={()=>setSeqOpen(o=>!o)}
+                  style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", padding:"11px 14px", background:G.surfaceAlt, border:"none", cursor:"pointer", textAlign:"left" }}>
+                  <span style={{ fontSize:11, fontWeight:500, color:G.textPrimary, fontFamily:G.fontDisplay }}>Secuencia de Ejecución</span>
+                  <span style={{ fontSize:12, color:G.textMuted, transition:"transform 0.2s", display:"inline-block", transform:seqOpen?"rotate(180deg)":"rotate(0deg)" }}>▾</span>
+                </button>
+                {seqOpen && (
+                  <div style={{ padding:"14px 14px 8px", display:"flex", flexDirection:"column", gap:18 }}>
+                    {!monthlySeqs.length && <div style={{color:G.textMuted,fontSize:11}}>Sin datos</div>}
+                    {monthlySeqs.map(({label,trades:mt})=>{
+                      const count=mt.length,validCount=mt.filter(t=>t.validez>=VALID_MIN_STARS).length,achieved=validCount>=6;
+                      const boxes=Math.max(10,count+(10-count%10===10?0:10-count%10));
+                      const sorted=[...mt].sort((a,b)=>new Date(a.date)-new Date(b.date));
+                      const resC=r=>r==="Win"?G.accent:r==="Loss"?G.red:r==="BE"?G.white:G.border;
+                      const resBg=r=>r==="Win"?`${G.accent}22`:r==="Loss"?`${G.red}22`:r==="BE"?"rgba(232,237,248,0.08)":"transparent";
+                      return(
+                        <div key={label}>
+                          <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
+                            <span style={{fontSize:11,fontWeight:500,fontFamily:G.fontDisplay}}>{label}</span>
+                            {achieved&&<span style={{fontSize:13}}>🏆</span>}
+                            <span style={{fontSize:9,color:G.textSec,marginLeft:"auto"}}>{validCount} válidos · {count} ejec.</span>
+                          </div>
+                          <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
+                            {Array.from({length:boxes}).map((_,i)=>{
+                              const t=sorted[i],r=t?getResult(t):null,counts=t&&t.validez>=VALID_MIN_STARS;
+                              return(<div key={i} title={t?`${t.date} · ${t.pair} · ${r||"BE"}`:""} style={{width:24,height:24,borderRadius:"50%",background:r?resBg(r):G.surfaceAlt,border:`2px solid ${r?resC(r):G.border}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:8,color:r?resC(r):G.textMuted,fontWeight:500,flexShrink:0,boxShadow:counts&&r?`0 0 5px ${resC(r)}44`:"none",opacity:t&&!counts?0.4:1}}>{r==="Win"?"W":r==="Loss"?"L":r==="BE"?"B":""}</div>);
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
+            </div>
+            </>}
 
-              {/* Metric rows */}
-              <div style={{ display:"flex", flexDirection:"column", gap:6, marginBottom:16 }}>
-                {metrics.map((m,i)=>{
-                  const d   = m.d;
-                  const ico = devIcon(d);
-                  const col = devColor(d, m.label);
-                  const devLabel = d===null?"—":m.label==="Trades"?`${d>0?"+":""}${d}`
-                    :m.unit==="%"?`${d>0?"+":""}${d.toFixed(1)}%`
-                    :m.unit==="R"?`${d>0?"+":""}${d.toFixed(2)}R`
-                    :m.unit==="$"?`${d>=0?"+":"-"}$${Math.abs(d).toFixed(0)}`
-                    :`${d>0?"+":""}${d.toFixed(2)}`;
-                  return (
-                    <div key={m.label} style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr 60px", gap:8, background:G.surfaceAlt, border:`1px solid ${G.border}`, borderRadius:14, padding:"10px 12px", alignItems:"center" }}>
-                      <div style={{ fontSize:10, color:G.textPrimary, fontFamily:G.fontDisplay, fontWeight:500 }}>{m.label}</div>
-                      <div style={{ fontSize:12, color:G.textSec, fontFamily:G.fontMono, textAlign:"center", fontWeight:400 }}>{m.fmtS}</div>
-                      <div style={{ fontSize:12, color:G.textSec, fontFamily:G.fontMono, textAlign:"center", fontWeight:400 }}>{m.fmtE}</div>
-                      <div style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:3 }}>
-                        <span style={{ fontSize:10, color:col, fontFamily:G.fontMono, whiteSpace:"nowrap", fontWeight:400 }}>{ico} {devLabel}</span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <ExecutionAlignment analTrades={analTrades} G={G}/>
-
-              {/* Insight */}
-              <div style={{ background:`${G.accent}0a`, border:`1px solid ${G.accent}30`, borderRadius:10, padding:"13px 16px", marginBottom:32, display:"flex", gap:12, alignItems:"flex-start" }}>
-                <span style={{ fontSize:15, flexShrink:0 }}>🔍</span>
-                <div>
-                  <div style={{ fontSize:9, color:G.accent, fontFamily:G.fontDisplay, letterSpacing:"0.12em", textTransform:"uppercase", marginBottom:4 }}>Sistema Insight</div>
-                  <div style={{ fontSize:12, color:G.textPrimary, lineHeight:1.65 }}>{insight}</div>
-                </div>
-              </div>
-              </>);
-            })()}
-
+            {statsView === "mental" && <>
             {/* ── SECCIÓN 4: Performance Psicológico ── */}
             <div style={{ marginBottom:8 }}>
               <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:16 }}>
@@ -5850,74 +5916,15 @@ export default function App() {
                 </table>
               </div>
             </div>
-
-            {/* ── SECCIÓN 5: Todos los Trades ── */}
-            <div style={{ marginBottom:8 }}>
-              <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:16 }}>
-                <div style={{ width:3, height:18, background:G.textSec, borderRadius:2 }}/>
-                <span style={{ fontSize:13, fontWeight:500, fontFamily:G.fontDisplay, letterSpacing:"-0.01em" }}>Todos los Trades</span>
-                <div style={{ flex:1, height:1, background:G.border, marginLeft:4 }}/>
-              </div>
-            </div>
-            <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18 }}>
-              <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:12 }}>
-                <div style={{ fontSize:9, color:G.textSec, letterSpacing:"0.14em", textTransform:"uppercase", fontFamily:G.fontDisplay }}>{mkTfOpts(T).find(o=>o.id===tf)?.label}</div>
-                <div style={{ textAlign:"right" }}>
-                  {(()=>{const ex=analTrades.filter(t=>t.ejecutado);const pnl=ex.reduce((s,t)=>s+t.pnl,0);const r=ex.reduce((s,t)=>s+t.rr,0);return(<><div style={{fontSize:14,fontWeight:500,fontFamily:G.fontUI,color:pColor(pnl),lineHeight:1,letterSpacing:"-0.03em"}}>{fmtD(pnl)}</div><div style={{fontSize:11,fontWeight:500,fontFamily:G.fontUI,color:pColor(r),letterSpacing:"-0.02em",marginTop:2}}>{fmtR(r)}</div></>);})()} 
-                </div>
-              </div>
-
-              {/* Collapsible Secuencia de Ejecución */}
-              <div style={{ marginBottom:16, border:`1px solid ${G.border}`, borderRadius:8, overflow:"hidden" }}>
-                <button onClick={()=>setSeqOpen(o=>!o)}
-                  style={{ width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", padding:"11px 14px", background:G.surfaceAlt, border:"none", cursor:"pointer", textAlign:"left" }}>
-                  <span style={{ fontSize:11, fontWeight:500, color:G.textPrimary, fontFamily:G.fontDisplay }}>Secuencia de Ejecución</span>
-                  <span style={{ fontSize:12, color:G.textMuted, transition:"transform 0.2s", display:"inline-block", transform:seqOpen?"rotate(180deg)":"rotate(0deg)" }}>▾</span>
-                </button>
-                {seqOpen && (
-                  <div style={{ padding:"14px 14px 8px", display:"flex", flexDirection:"column", gap:18 }}>
-                    {!monthlySeqs.length && <div style={{color:G.textMuted,fontSize:11}}>Sin datos</div>}
-                    {monthlySeqs.map(({label,trades:mt})=>{
-                      const count=mt.length,validCount=mt.filter(t=>t.validez>=VALID_MIN_STARS).length,achieved=validCount>=6;
-                      const boxes=Math.max(10,count+(10-count%10===10?0:10-count%10));
-                      const sorted=[...mt].sort((a,b)=>new Date(a.date)-new Date(b.date));
-                      const resC=r=>r==="Win"?G.accent:r==="Loss"?G.red:r==="BE"?G.white:G.border;
-                      const resBg=r=>r==="Win"?`${G.accent}22`:r==="Loss"?`${G.red}22`:r==="BE"?"rgba(232,237,248,0.08)":"transparent";
-                      return(
-                        <div key={label}>
-                          <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
-                            <span style={{fontSize:11,fontWeight:500,fontFamily:G.fontDisplay}}>{label}</span>
-                            {achieved&&<span style={{fontSize:13}}>🏆</span>}
-                            <span style={{fontSize:9,color:G.textSec,marginLeft:"auto"}}>{validCount} válidos · {count} ejec.</span>
-                          </div>
-                          <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
-                            {Array.from({length:boxes}).map((_,i)=>{
-                              const t=sorted[i],r=t?getResult(t):null,counts=t&&t.validez>=VALID_MIN_STARS;
-                              return(<div key={i} title={t?`${t.date} · ${t.pair} · ${r||"BE"}`:""} style={{width:24,height:24,borderRadius:"50%",background:r?resBg(r):G.surfaceAlt,border:`2px solid ${r?resC(r):G.border}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:8,color:r?resC(r):G.textMuted,fontWeight:500,flexShrink:0,boxShadow:counts&&r?`0 0 5px ${resC(r)}44`:"none",opacity:t&&!counts?0.4:1}}>{r==="Win"?"W":r==="Loss"?"L":r==="BE"?"B":""}</div>);
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {tradesByMonth.map(({label,trades:mt})=>(<div key={label} style={{marginBottom:24}}><div style={{fontSize:11,fontWeight:500,fontFamily:G.fontDisplay,color:G.textSec,marginBottom:8,paddingBottom:6,borderBottom:`1px solid ${G.border}`}}>{label} <span style={{fontWeight:400,fontSize:10}}>({mt.length})</span></div><TradeTable trades={mt} showDelete={false}/></div>))}
-              {!tradesByMonth.length&&<div style={{color:G.textMuted,fontSize:12,textAlign:"center",padding:"28px 0"}}>Sin trades en este período</div>}
-            </div>
+            </>}
           </div>
           );
         })()}
 
-        {/* ══════════ ANALYTICS (placeholder) ══════════════════════════════ */}
+        {/* ══════════ ANALYTICS ════════════════════════════════════════════ */}
         {tab === "analytics" && (
-          <div className="fade-up" style={{ minHeight:320, display:"flex", alignItems:"center", justifyContent:"center" }}>
-            <div style={{ textAlign:"center", maxWidth:340, padding:"40px 20px", border:`1px dashed ${G.borderHov}`, borderRadius:14, background:G.surface }}>
-              <MicroLabel hot>Analytics</MicroLabel>
-              <div style={{ fontSize:16, fontWeight:500, letterSpacing:"-0.02em", margin:"10px 0 6px" }}>{T("Analytics — próximamente")}</div>
-              <div style={{ fontSize:12, color:G.textSec, lineHeight:1.6 }}>Comparación entre períodos, cuentas y setups.</div>
-            </div>
+          <div className="fade-up">
+            <SystemVsExecutor analTrades={analTrades}/>
           </div>
         )}
 
