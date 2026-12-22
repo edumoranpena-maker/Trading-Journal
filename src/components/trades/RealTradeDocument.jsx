@@ -7,10 +7,11 @@ import { tradeThreadsRes } from "../../lib/tradeThreadStore";
 import TradeDocument from "../document/TradeDocument";
 import ValidityStars from "../document/ValidityStars";
 import TradeThreadTab from "./TradeThreadTab";
+import { numbering, tradeLabel } from "../../lib/tradeNumber";
 
 const noop = () => {};
 const dmy = d => d?.split("-").reverse().join("/");
-const titleOf = t => [t.pair, dmy(t.date)].filter(Boolean).join(" · ");
+const titleOf = (numbers, t) => [numbers.has(t.id) && tradeLabel(numbers.get(t.id)), t.pair, dmy(t.date)].filter(Boolean).join(" · ");
 
 // Precarga anticipada del Thread de los vecinos inmediatos (nunca de todos los trades): cuando el del documento actual ya está,
 // se piden en silencio y se calientan las primeras imágenes. Reutiliza el store (sin consultas duplicadas); si falla, no se
@@ -56,6 +57,7 @@ export default memo(function RealTradeDocument(props) {
   const { ids, byId, tradeId, onGo, onClose, tab = "data", onTab: setTab, ...view } = props;   // `tab` vive en App: se conserva al cambiar de sección
   const { G, lang } = props;
   const L = (es, en) => lang === "en" ? en : es;
+  const numbers = useMemo(() => numbering([...byId.values()]), [byId]);   // sobre todos los trades, no sobre la lista filtrada
   const index = ids.indexOf(tradeId);
   const prevId = index > 0 ? ids[index - 1] : null, nextId = index >= 0 ? ids[index + 1] || null : null;
   const box = useRef(null), layerRef = useRef(null), [editingNow, setEditingNow] = useState(false), [preview, setPreview] = useState(null);
@@ -68,20 +70,20 @@ export default memo(function RealTradeDocument(props) {
     const i = ids.indexOf(id), nx = i >= 0 ? byId.get(ids[i + 1]) : null;
     return <>
       {/* Un montaje por trade: nada de un documento pasa al siguiente */}
-      <TradeView key={id} {...view} G={G} lang={lang} tab={tab} onTab={setTab} onClose={onClose} trade={byId.get(id)} preview={isPreview} onEditing={isPreview ? noop : setEditingNow}/>
-      {nx && (isPreview || !editingNow) && <button type="button" tabIndex={isPreview ? -1 : undefined} onClick={isPreview ? undefined : () => go(nx.id)} style={{ display:"block", width:"100%", background:"none", border:"none", borderTop:`1px solid ${G.border}`, cursor:"pointer", padding:"16px 0", marginTop:12, fontFamily:G.fontUI, fontSize:12, color:G.textMuted }}>↓ {titleOf(nx)}</button>}
+      <TradeView key={id} {...view} G={G} lang={lang} tab={tab} onTab={setTab} onClose={onClose} trade={byId.get(id)} numbers={numbers} preview={isPreview} onEditing={isPreview ? noop : setEditingNow}/>
+      {nx && (isPreview || !editingNow) && <button type="button" tabIndex={isPreview ? -1 : undefined} onClick={isPreview ? undefined : () => go(nx.id)} style={{ display:"block", width:"100%", background:"none", border:"none", borderTop:`1px solid ${G.border}`, cursor:"pointer", padding:"16px 0", marginTop:12, fontFamily:G.fontUI, fontSize:12, color:G.textMuted }}>↓ {titleOf(numbers, nx)}</button>}
     </>;
   };
   return <>
     <div ref={box}>{surface(tradeId, false)}</div>
     {preview && <PreviewLayer layerRef={layerRef} p={preview}>{surface(preview.id, true)}</PreviewLayer>}
     {pull && <div role="status" style={{ position:"fixed", left:"50%", transform:"translateX(-50%)", [pull.dir > 0 ? "bottom" : "top"]:pull.dir > 0 ? 24 : 150, zIndex:60, pointerEvents:"none", background:G.surface, border:`1px solid ${pull.ready ? G.textPrimary : G.border}`, borderRadius:999, padding:"8px 14px", fontSize:12, whiteSpace:"nowrap", maxWidth:"92vw", overflow:"hidden", textOverflow:"ellipsis", color:pull.ready ? G.textPrimary : G.textSec }}>
-      {goal ? `${pull.dir > 0 ? "↓" : "↑"} ${titleOf(goal)}` : pull.dir > 0 ? L("Último trade de la lista","Last trade in the list") : L("Primer trade de la lista","First trade in the list")}</div>}
+      {goal ? `${pull.dir > 0 ? "↓" : "↑"} ${titleOf(numbers, goal)}` : pull.dir > 0 ? L("Último trade de la lista","Last trade in the list") : L("Primer trade de la lista","First trade in the list")}</div>}
   </>;
 });
 
 // `preview`: documento vecino de la transición (solo lectura: sin formulario ni estado de edición).
-const TradeView = memo(function TradeView({ G, lang, tab, onTab, onClose, Form, onUpdate, onDelete, opError, Avatar, avatar, ui, trade:found, preview, onEditing }) {
+const TradeView = memo(function TradeView({ G, lang, tab, onTab, onClose, Form, onUpdate, onDelete, opError, Avatar, avatar, ui, numbers, trade:found, preview, onEditing }) {
   const L = (es, en) => lang === "en" ? en : es;
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -120,7 +122,7 @@ const TradeView = memo(function TradeView({ G, lang, tab, onTab, onClose, Form, 
   const execLabel = { yes:L("Ejecutado", "Executed"), no:L("No ejecutado", "Not executed"), no_entry:"No entry" }[trade.ejecucion];
 
   return (
-    <TradeDocument G={G} lang={lang} title={titleOf(trade)} tab={tab} onTab={id => { setEditing(false); onTab(id); }} onClose={onClose} placeholder={current !== "data" && current !== "thread"}
+    <TradeDocument G={G} lang={lang} title={titleOf(numbers, trade)} tab={tab} onTab={id => { setEditing(false); onTab(id); }} onClose={onClose} placeholder={current !== "data" && current !== "thread"}
       menu={!editing ? [{ icon:"edit", label:L("Editar", "Edit"), onClick:() => { if (current !== "data") onTab("data"); setEditing(true); } }, { icon:"trash", label:L("Eliminar", "Delete"), danger:true, onClick:remove }] : []}>
       <div style={{ display:show("data") }}>
         {showForm ? (
