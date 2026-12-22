@@ -1777,7 +1777,7 @@ function ExecSequence({ trades, year, month }) {
       <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:10 }}>
         <span style={{ fontSize:11, fontWeight:500, fontFamily:G.fontDisplay }}>{MESES_ES[mon]} {yr}</span>
         {achieved && <span style={{ fontSize:14 }}>🏆</span>}
-        <span style={{ fontSize:9, color:G.textSec, marginLeft:"auto" }}>Min. Sample Req. · {validCount}/6</span>
+        <span style={{ fontSize:9, color:G.textSec, marginLeft:"auto" }}>Varianza · {validCount}/6</span>
       </div>
       <div style={{ display:"flex", flexWrap:"wrap", gap:7 }}>
         {Array.from({length:boxes}).map((_,i) => {
@@ -1823,15 +1823,19 @@ function ExecSequence({ trades, year, month }) {
           );
         })}
       </div>
-      {/* Legend */}
-      <div style={{ display:"flex", gap:12, marginTop:10, fontSize:9, color:G.textSec, flexWrap:"wrap" }}>
-        <span><span style={{ color:G.accent }}>●</span> Win</span>
-        <span><span style={{ color:G.red }}>●</span> Loss</span>
-        <span><span style={{ color:beCol }}>●</span> BE</span>
-        <span style={{ opacity:0.4 }}>● Missed</span>
-        <span><span style={{ color:"#facc15" }}>▲</span> Off-Plan</span>
-        <span style={{ color:G.textMuted }}>○ Pendiente</span>
-      </div>
+      {/* Leyenda: mismos círculos que la secuencia */}
+      {(() => {
+        const dot = st => <span aria-hidden style={{ display:"inline-block", width:11, height:11, borderRadius:"50%", boxSizing:"border-box", marginRight:5, verticalAlign:"-2px", ...st }}/>;
+        return (
+          <div style={{ display:"flex", gap:14, marginTop:10, fontSize:9, color:G.textSec, flexWrap:"wrap", alignItems:"center" }}>
+            <span>{dot({ background:`${G.accent}22`, border:`2px solid ${G.accent}`, boxShadow:`0 0 6px ${G.accent}55` })}Win</span>
+            <span>{dot({ background:`${G.red}22`, border:`2px solid ${G.red}`, boxShadow:`0 0 6px ${G.red}55` })}Loss</span>
+            <span>{dot({ background:"rgba(150,150,160,0.12)", border:`2px solid ${beCol}`, boxShadow:`0 0 6px ${beCol}55` })}BE</span>
+            <span>{dot({ background:"rgba(150,150,160,0.12)", border:`2px solid ${beCol}`, opacity:0.4 })}Missed</span>
+            <span>{dot({ border:`2px dashed ${G.textSec}` })}Off-Plan</span>
+          </div>
+        );
+      })()}
     </div>
   );
 }
@@ -1950,6 +1954,8 @@ function OverviewSection({ trades, tf: analTf, period: analPeriod, unit: unitPro
   const total = vals.reduce((s,v)=>s+v, 0);
   const best  = vals.length ? vals.reduce((bi,v,i)=>v>vals[bi]?i:bi, 0) : 0;
   const worst = vals.length ? vals.reduce((wi,v,i)=>v<vals[wi]?i:wi, 0) : 0;
+  const activeVals = vals.filter(v => v !== 0);
+  const avg = activeVals.length > 1 ? total / activeVals.length : null;   // promedio por período activo (con 2+ períodos)
   const fmt   = v => unit==="R" ? `${v>=0?"+":""}${v.toFixed(2)}R` : fmtD(v);
   const fmtShort = v => unit==="R" ? `${v>=0?"+":""}${Math.abs(v)<10?v.toFixed(1):Math.round(v)}R` : `${v>=0?"+":"-"}$${Math.abs(v)<1000?Math.abs(v).toFixed(0):(Math.abs(v)/1000).toFixed(1)+"k"}`;
   const PALETTE = [G.accent,"#60a5fa","#a78bfa",G.yellow,"#f97316","#ec4899","#06b6d4","#84cc16","#f43f5e","#8b5cf6","#14b8a6","#eab308"];
@@ -2025,6 +2031,16 @@ function OverviewSection({ trades, tf: analTf, period: analPeriod, unit: unitPro
                 background: t===0 ? G.borderHov : G.border, pointerEvents:"none", zIndex:0 }}/>
             ))}
 
+            {/* Promedio: línea punteada sobre las barras + pill en el lado con más espacio libre */}
+            {avg !== null && (() => {
+              const avgY = valToY(avg), band = 20;   // zona que ocupan las etiquetas de valor de una barra
+              const busy = i => { const v = vals[i]; if (v === 0) return false; const y = v >= 0 ? valToY(v) - band : zeroY; return avgY > y - 9 && avgY < y + band + 9; };
+              const side = [0, 1].some(busy) && ![buckets.length - 1, buckets.length - 2].some(i => i >= 0 && busy(i)) ? "right" : "left";
+              return (<>
+                <div aria-hidden style={{ position:"absolute", left:0, right:0, top:avgY, height:0, borderTop:`1px dashed ${G.accent}99`, pointerEvents:"none", zIndex:2 }}/>
+                <div style={{ position:"absolute", [side]:4, top:avgY - 8, height:16, display:"flex", alignItems:"center", padding:"0 7px", borderRadius:8, background:G.surface, border:`1px solid ${G.accent}66`, color:G.accent, fontSize:8, fontFamily:G.fontMono, fontWeight:600, letterSpacing:"0.04em", whiteSpace:"nowrap", fontVariantNumeric:"tabular-nums", pointerEvents:"none", zIndex:3 }}>AVG {fmt(avg)}</div>
+              </>);
+            })()}
             {/* Bars */}
             <div style={{ display:"flex", gap:GAP, height:"100%", position:"relative", zIndex:1, alignItems:"flex-start" }}>
               {buckets.map((b, i) => {
@@ -2337,41 +2353,69 @@ return (
   );
 }
 
-// Varios meses en un periodo: galería horizontal (de más antiguo a más reciente) con flechas para avanzar de 1 en 1.
-function CalendarGallery({ months, renderMonth }) {
-  const ms = useMemo(() => [...months].sort((a, b) => (a.y - b.y) || (a.m - b.m)), [months]);
-  const sig = ms.map(m => `${m.y}-${m.m}`).join(",");
-  const start = (() => { const n = new Date(), i = ms.findIndex(m => m.y === n.getFullYear() && m.m === n.getMonth()); return i >= 0 ? i : ms.length - 1; })();
-  const ref = useRef(null), [idx, setIdx] = useState(start);
-  const scrollTo = (i, smooth) => { const c = ref.current?.children[i]; if (c) ref.current.scrollTo({ left:c.offsetLeft, behavior:smooth ? "smooth" : "auto" }); };
-  useEffect(() => { scrollTo(start, false); setIdx(start); }, [sig]);   // al cambiar de periodo arranca en el mes actual (o el más reciente)
+// Galería horizontal EN BUCLE: flechas, puntos y deslizamiento; tras el último vuelve al primero (y viceversa).
+// Para el bucle se añaden copias de los extremos ([último, ...items, primero]) y, al asentarse el scroll sobre una copia, se salta al original.
+function LoopGallery({ items, startIndex = 0, sig, renderItem }) {
+  const n = items.length, loop = n > 1;
+  const pages = useMemo(() => loop ? [items[n - 1], ...items, items[0]] : items, [sig]);
+  const ref = useRef(null), timer = useRef(null), [idx, setIdx] = useState(startIndex);
+  const nearest = () => { const el = ref.current; let best = 0, d = Infinity; if (el) [...el.children].forEach((c, i) => { const x = Math.abs(c.offsetLeft - el.scrollLeft); if (x < d) { d = x; best = i; } }); return best; };
+  const jump = (page, smooth) => { const c = ref.current?.children[page]; if (c) ref.current.scrollTo({ left:c.offsetLeft, behavior:smooth ? "smooth" : "auto" }); };
+  useLayoutEffect(() => { jump(loop ? 1 + startIndex : 0, false); setIdx(startIndex); }, [sig]);   // al cambiar de periodo arranca en el mes actual (o el más reciente)
+  useEffect(() => () => clearTimeout(timer.current), []);
   const onScroll = () => {
-    const el = ref.current; if (!el) return;
-    let best = 0, d = Infinity;
-    [...el.children].forEach((c, i) => { const x = Math.abs(c.offsetLeft - el.scrollLeft); if (x < d) { d = x; best = i; } });
-    setIdx(best);
+    const p = nearest();
+    setIdx(loop ? (p - 1 + n) % n : p);
+    if (!loop) return;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => { const q = nearest(); if (q === 0) jump(n, false); else if (q === n + 1) jump(1, false); }, 120);
   };
-  const go = i => scrollTo(Math.max(0, Math.min(ms.length - 1, i)), true);
-  const arrow = (dir, disabled) => (
-    <button type="button" onClick={() => go(idx + dir)} disabled={disabled} aria-label={dir < 0 ? "Mes anterior" : "Mes siguiente"}
-      style={{ width:32, height:32, borderRadius:"50%", background:G.surface, border:`1px solid ${G.border}`, color:G.textPrimary, cursor:disabled ? "default" : "pointer", opacity:disabled ? 0.35 : 1, display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+  const arrow = dir => (
+    <button type="button" onClick={() => jump(nearest() + dir, true)} aria-label={dir < 0 ? "Anterior" : "Siguiente"}
+      style={{ width:32, height:32, borderRadius:"50%", background:G.surface, border:`1px solid ${G.border}`, color:G.textPrimary, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
       <span style={{ display:"flex", transform:dir < 0 ? "rotate(180deg)" : "none" }}><Icon name="chevR" size={14}/></span>
     </button>
   );
   return (
     <div>
-      <div style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:12, marginBottom:10 }}>
-        {arrow(-1, idx <= 0)}
-        <div style={{ display:"flex", alignItems:"center", gap:6 }}>
-          {ms.map((m, i) => <button key={i} type="button" onClick={() => go(i)} aria-label={`${m.m + 1}/${m.y}`} style={{ width:i === idx ? 18 : 6, height:6, borderRadius:3, border:"none", padding:0, cursor:"pointer", background:i === idx ? G.accent : G.border, transition:"width 0.2s, background 0.2s" }}/>)}
+      {loop && (
+        <div style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:12, marginBottom:10 }}>
+          {arrow(-1)}
+          <div style={{ display:"flex", alignItems:"center", gap:6 }}>
+            {items.map((_, i) => <button key={i} type="button" onClick={() => jump(1 + i, true)} aria-label={`${i + 1}/${n}`} style={{ width:i === idx ? 18 : 6, height:6, borderRadius:3, border:"none", padding:0, cursor:"pointer", background:i === idx ? G.accent : G.border, transition:"width 0.2s, background 0.2s" }}/>)}
+          </div>
+          {arrow(1)}
         </div>
-        {arrow(1, idx >= ms.length - 1)}
-      </div>
+      )}
       <div ref={ref} onScroll={onScroll} className="cal-gallery" style={{ position:"relative", display:"flex", gap:12, overflowX:"auto", scrollSnapType:"x mandatory", alignItems:"flex-start" }}>
-        {ms.map(m => <div key={`${m.y}-${m.m}`} style={{ flex:"0 0 100%", minWidth:0, scrollSnapAlign:"start" }}>{renderMonth(m)}</div>)}
+        {pages.map((it, i) => <div key={i} aria-hidden={loop && (i === 0 || i === n + 1) ? true : undefined} style={{ flex:"0 0 100%", minWidth:0, scrollSnapAlign:"start" }}>{renderItem(it, i)}</div>)}
       </div>
     </div>
   );
+}
+const startMonthIndex = ms => { const n = new Date(), i = ms.findIndex(m => m.y === n.getFullYear() && m.m === n.getMonth()); return i >= 0 ? i : ms.length - 1; };
+const sortMonths = months => [...months].sort((a, b) => (a.y - b.y) || (a.m - b.m));   // de más antiguo a más reciente
+
+// Varios meses en un periodo: calendarios en galería en bucle.
+function CalendarGallery({ months, renderMonth }) {
+  const ms = sortMonths(months), sig = ms.map(m => `${m.y}-${m.m}`).join(",");
+  return <LoopGallery items={ms} startIndex={startMonthIndex(ms)} sig={sig} renderItem={renderMonth}/>;
+}
+// Varianza de varios meses: mismo sistema de galería.
+function VarianceGallery({ months, trades }) {
+  const ms = sortMonths(months), sig = ms.map(m => `${m.y}-${m.m}`).join(",");
+  return <LoopGallery items={ms} startIndex={startMonthIndex(ms)} sig={sig} renderItem={m => <ExecSequence trades={trades} year={m.y} month={m.m}/>}/>;
+}
+// Meses que abarca el periodo activo (misma regla que el calendario de Trades).
+function periodMonthList(tf, tfPeriod, list) {
+  const ym = d => ({ y:d.getFullYear(), m:d.getMonth() });
+  const withData = [...new Map(list.map(t => { const d = parseLocalDate(t.date); return [`${d.getFullYear()}-${d.getMonth()}`, ym(d)]; })).values()];
+  const latest = () => { const s = [...list].sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date)); return [ym(s.length ? parseLocalDate(s[0].date) : new Date())]; };
+  if (tf === "monthly" && tfPeriod) { const [y, m] = tfPeriod.split("-").map(Number); return [{ y, m }]; }
+  if (tf === "quarterly" && tfPeriod) { const [y, q] = tfPeriod.split("-Q").map(Number); return [0, 1, 2].map(i => ({ y, m:(q - 1) * 3 + i })); }
+  if (tf === "weekly" && tfPeriod) { const [y, m, d] = tfPeriod.split("-").map(Number); const a = ym(new Date(y, m - 1, d)), z = ym(new Date(y, m - 1, d + 6)); return a.m === z.m ? [a] : [a, z]; }
+  if (tf === "annual") return withData.length ? withData : [ym(new Date())];
+  return latest();
 }
 
 // Formato solo visual para la pestaña Trades (miles separados) y mercado mostrado.
@@ -4772,27 +4816,12 @@ export default function App() {
             <div className="split-2" style={{ marginBottom:12 }}>
               <MarketBreakdownCard G={G} T={T} trades={filteredTrades} unit={ovUnit} header={<SectionHeader title={T("Por Mercado")}/>}
                 marketOf={marketLabel} getResult={getResult} fmtR={fmtR} fmtMoney={fmtD} color={pColor}/>
-              <SessionMapCard G={G} T={T} trades={filteredTrades} unit={ovUnit} header={<SectionHeader title={T("Por Sesión")}/>}
+              <SessionMapCard G={G} T={T} trades={filteredTrades} unit={ovUnit} onUnit={setOvUnit} header={<SectionHeader title={T("Por Sesión")}/>}
                 getResult={getResult} fmtR={fmtR} fmtMoney={fmtD} color={pColor} onViewAll={openSessionInTrades}/>
             </div>
-            <div style={{ marginBottom:12 }}>{(()=>{
-              if(tf==="quarterly"&&tfPeriod){
-                const[yr,qStr]=tfPeriod.split("-Q");
-                const year=parseInt(yr),q=parseInt(qStr),startMonth=(q-1)*3;
-                return(
-                  <div style={{display:"flex",flexDirection:"column",gap:10}}>
-                    {[0,1,2].map(i=>{
-                      const mo=startMonth+i;
-                      return<ExecSequence key={mo} trades={filteredTrades} year={year} month={mo}/>;
-                    })}
-                  </div>
-                );
-              }
-              let seqYear,seqMonth;
-              if(tf==="monthly"&&tfPeriod){const[yr,mo]=tfPeriod.split("-").map(Number);seqYear=yr;seqMonth=mo;}
-              else if(tf==="weekly"&&tfPeriod){const d=new Date(tfPeriod);seqYear=d.getFullYear();seqMonth=d.getMonth();}
-              else{const sorted=[...filteredTrades].sort((a,b)=>new Date(b.date)-new Date(a.date));const latest=sorted.length?new Date(sorted[0].date):new Date("2026-05-07");seqYear=latest.getFullYear();seqMonth=latest.getMonth();}
-              return<ExecSequence trades={filteredTrades} year={seqYear} month={seqMonth}/>;
+            <div style={{ marginBottom:12 }}>{(() => {
+              const months = periodMonthList(tf, tfPeriod, filteredTrades);
+              return months.length > 1 ? <VarianceGallery months={months} trades={filteredTrades}/> : <ExecSequence trades={filteredTrades} year={months[0].y} month={months[0].m}/>;
             })()}</div>
             <EconomicCalendar/>
           </div>
