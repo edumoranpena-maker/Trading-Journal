@@ -1800,6 +1800,111 @@ function UnderwaterDrawdown({ trades }) {
   );
 }
 
+// ─── Distribución de R-Múltiple ──────────────────────────────────────────────
+// BE usa el mismo criterio que getSysResult (|R| < 0.1). Pérdidas incluyen el límite inferior; ganancias, el superior.
+const R_BUCKETS = [
+  { name:"Menos de -1.5R", axis:["<-1.5"],        has:r => r < -1.5 },
+  { name:"-1.5R a -0.5R",  axis:["-1.5","-0.5"],  has:r => r >= -1.5 && r < -0.5 },
+  { name:"-0.5R a 0R",     axis:["-0.5","0"],     has:r => r >= -0.5 && r < 0 },
+  { name:"Breakeven (0R)", axis:["BE"],           be:true },
+  { name:"0R a +1R",       axis:["0","+1"],       has:r => r > 0 && r <= 1 },
+  { name:"+1R a +2R",      axis:["+1","+2"],      has:r => r > 1 && r <= 2 },
+  { name:"+2R a +3R",      axis:["+2","+3"],      has:r => r > 2 && r <= 3 },
+  { name:"+3R a +4R",      axis:["+3","+4"],      has:r => r > 3 && r <= 4 },
+  { name:"Más de +4R",     axis:[">+4"],          has:r => r > 4 },
+];
+const sumR = list => list.reduce((s, t) => s + t.rr, 0);
+function rDistribution(trades) {
+  const n = trades.length;
+  const wins = trades.filter(t => getSysResult(t) === "Win"), losses = trades.filter(t => getSysResult(t) === "Loss");
+  const buckets = R_BUCKETS.map(b => {
+    const list = trades.filter(t => b.be ? getSysResult(t) === "BE" : getSysResult(t) !== "BE" && b.has(t.rr));
+    const values = list.map(t => t.rr);
+    return { ...b, count:list.length, sum:sumR(list), min:Math.min(...values), max:Math.max(...values) };
+  });
+  const mean = n ? sumR(trades) / n : null;
+  const moment = p => trades.reduce((s, t) => s + (t.rr - mean) ** p, 0) / n;
+  const m2 = n ? moment(2) : 0;
+  const skew = n >= 3 && m2 > 1e-9 ? moment(3) / m2 ** 1.5 : null;   // coeficiente de Fisher
+  const avgWin = wins.length ? sumR(wins) / wins.length : null;
+  const avgLoss = losses.length ? sumR(losses) / losses.length : null;
+  return { n, buckets, mean, skew, avgWin, avgLoss,
+    winShare: n ? wins.length / n * 100 : null,
+    payoff: avgWin !== null && avgLoss !== null ? avgWin / Math.abs(avgLoss) : null,
+    tail: trades.filter(t => t.rr > 3).length };
+}
+function RDistribution({ trades }) {
+  const [active, setActive] = useState(null);
+  const d = rDistribution(trades);
+  const top = Math.max(1, ...d.buckets.map(b => b.count));
+  const skew = d.skew === null ? "—" : d.skew >= 0.5 ? "Positiva" : d.skew <= -0.5 ? "Negativa" : "Neutra";
+  const pct = v => `${+v.toFixed(1)}%`;
+  const chips = [
+    ["R Promedio", d.mean === null ? "—" : fmtR(d.mean)],
+    ["Asimetría", skew],
+    ["Trades Ganadores", d.winShare === null ? "—" : pct(d.winShare)],
+  ];
+  const foot = [
+    ["Pérdida Promedio", d.avgLoss === null ? "—" : fmtR(d.avgLoss), d.avgLoss === null ? G.textMuted : G.red],
+    ["Ganancia Promedio", d.avgWin === null ? "—" : fmtR(d.avgWin), d.avgWin === null ? G.textMuted : G.accent],
+    ["Factor de Asimetría (Payoff)", d.payoff === null ? "—" : d.payoff.toFixed(2), d.payoff === null ? G.textMuted : G.textPrimary],
+    ["Cola Derecha (>+3R)", d.n ? `${pct(d.tail / d.n * 100)} (${d.tail})` : "—", d.n ? G.textPrimary : G.textMuted],
+  ];
+  const b = active === null ? null : d.buckets[active];
+  const color = i => i < 3 ? G.red : i === 3 ? G.textMuted : G.accent;
+
+  return (
+    <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18, marginBottom:12 }}>
+      <SectionHeader title="Distribución de R-Múltiple"/>
+      <div style={{ fontSize:11, color:G.textSec, marginTop:-8, marginBottom:10, lineHeight:1.5 }}>Frecuencia de resultados en R · {d.n} {d.n === 1 ? "trade válido" : "trades válidos"}</div>
+      <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginBottom:14 }}>
+        {chips.map(([label, val]) => (
+          <span key={label} className="num" style={{ border:`1px solid ${G.border}`, borderRadius:999, padding:"4px 10px", fontSize:10, color:G.textSec, whiteSpace:"nowrap" }}>{label}: <span style={{ color:G.textPrimary, fontWeight:500 }}>{val}</span></span>
+        ))}
+      </div>
+      {!d.n && <div style={{ color:G.textMuted, fontSize:11, textAlign:"center", padding:"28px 0" }}>Sin datos</div>}
+      {d.n > 0 && <div style={{ position:"relative" }} onPointerLeave={e => { if (e.pointerType === "mouse") setActive(null); }}>
+        <div style={{ display:"grid", gridTemplateColumns:`repeat(${R_BUCKETS.length}, minmax(0,1fr))`, gap:4 }}>
+          {d.buckets.map((x, i) => (
+            <button key={x.name} type="button" aria-label={`${x.name}: ${x.count} trades`} aria-pressed={active === i}
+              onPointerEnter={e => { if (e.pointerType === "mouse") setActive(i); }}
+              onClick={() => setActive(a => a === i && !window.matchMedia?.("(hover: hover)").matches ? null : i)}
+              onFocus={e => { if (e.target.matches(":focus-visible")) setActive(i); }} onBlur={() => setActive(null)}
+              className="num" style={{ display:"flex", flexDirection:"column", minWidth:0, padding:0, background:"none", border:"none", cursor:"pointer", fontFamily:G.fontUI }}>
+              <span style={{ display:"flex", flexDirection:"column", justifyContent:"flex-end", alignItems:"center", height:140, borderBottom:`1px solid ${G.borderHov}` }}>
+                <span style={{ fontSize:10, fontWeight:500, color:x.count ? G.textSec : G.textMuted, marginBottom:3 }}>{x.count}</span>
+                <span style={{ width:"100%", maxWidth:56, height:x.count ? Math.max(4, x.count / top * 118) : 0, background:color(i), borderRadius:"5px 5px 0 0", opacity:active === null || active === i ? 1 : 0.45 }}/>
+              </span>
+              <span style={{ display:"flex", flexDirection:"column", alignItems:"center", paddingTop:5, fontSize:9, lineHeight:1.35, color:active === i ? G.textPrimary : G.textMuted }}>
+                {x.axis.map(line => <span key={line}>{line}</span>)}
+              </span>
+            </button>
+          ))}
+        </div>
+        {b && (
+          <div className="num" role="status" style={{ position:"absolute", bottom:"100%", ...(active < 4 ? { left:`${active / 9 * 100}%` } : active > 4 ? { right:`${(8 - active) / 9 * 100}%` } : { left:"50%", transform:"translateX(-50%)" }), marginBottom:4, width:"max-content", maxWidth:220, pointerEvents:"none", zIndex:2, background:G.surfaceAlt, border:`1px solid ${G.borderHov}`, borderRadius:12, padding:"8px 10px", fontSize:10, lineHeight:1.6, color:G.textSec }}>
+            <div style={{ color:G.textPrimary, fontWeight:500, fontSize:11 }}>{b.name}</div>
+            <div>Trades: {b.count} ({pct(b.count / d.n * 100)} del total)</div>
+            {b.count > 0 && <>
+              <div>Acumulado: {fmtR(b.sum)}</div>
+              <div>Promedio: {fmtR(b.sum / b.count)}</div>
+              <div>Rango: {b.min === b.max ? fmtR(b.min) : `${fmtR(b.min)} a ${fmtR(b.max)}`}</div>
+            </>}
+          </div>
+        )}
+      </div>}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(130px, 1fr))", gap:8, marginTop:14 }}>
+        {foot.map(([label, val, col]) => (
+          <div key={label} style={{ border:`1px solid ${G.border}`, borderRadius:12, padding:"8px 10px" }}>
+            <div style={{ fontSize:10, color:G.textSec, marginBottom:3, lineHeight:1.35 }}>{label}</div>
+            <div className="num" style={{ fontSize:13, fontWeight:500, color:col }}>{val}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ─── Sistema vs Ejecutor (vive en Analytics) ─────────────────────────────────
 function SystemVsExecutor({ analTrades }) {
   const sysT  = analTrades.filter(t=>t.validez>=VALID_MIN_STARS);  // all valid setups
@@ -5413,7 +5518,7 @@ export default function App() {
                 </div>
               );
             })()}
-            {/* Desgloses + Underwater Drawdown */}
+            {/* Distribución R → Underwater Drawdown → Desgloses */}
             {(()=>{
               const sysT = analTrades.filter(t=>t.validez>=VALID_MIN_STARS);
               const group = (list, keyOf) => Object.values(list.reduce((m, t) => {
@@ -5430,10 +5535,11 @@ export default function App() {
               const stars  = rows(group(analTrades, t=>Number(t.validez)>0 ? Number(t.validez) : 0),   // 0 = sin validez (no se mezcla con 1★)
                 g => { const label = g.key>0 ? `${g.key}★` : "Sin validez"; return { n:g.key, label, name:label }; });
               return (<>
+                <RDistribution trades={sysT}/>
+                <UnderwaterDrawdown trades={sysT}/>
                 <BreakdownBars title={T("Por Setup")} rows={setups} onSelect={setSetupModal}/>
                 <BreakdownBars title={T("Por Confluencias")} rows={confs} onSelect={setConfModal}/>
                 <BreakdownBars title={T("Por Validez")} rows={stars} onSelect={setValidezModal}/>
-                <UnderwaterDrawdown trades={sysT}/>
               </>);
             })()}
             {/* Expectancy by Time + System Insight */}
