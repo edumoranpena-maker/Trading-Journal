@@ -1610,24 +1610,57 @@ function BreakdownBars({ title, rows, onSelect }) {
       <div style={{ display:"flex", flexDirection:"column", gap:10, marginTop:8 }}>
         {rows.map(row => {
           const decided = row.wins + row.losses > 0;   // solo BE → no hay win rate
-          const col = !decided ? G.textMuted : row.wr>=60 ? G.accent : row.wr>=40 ? G.yellow : G.red;
-          const avg = row.r / row.total;
           return (
             <button key={row.name} type="button" onClick={() => onSelect(row)} style={{ display:"block", width:"100%", background:"none", border:"none", padding:0, cursor:"pointer", textAlign:"left", fontFamily:G.fontUI }}>
               <span style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", gap:10, marginBottom:5 }}>
-                <span className="num" style={{ minWidth:0, fontSize:10, color:G.textSec, lineHeight:1.5 }}>
-                  <span style={{ fontSize:12, fontWeight:500, color:G.textPrimary, marginRight:6 }}>{row.name}</span>
-                  <span style={{ whiteSpace:"nowrap" }}>{row.wins}W · {row.losses}L · {row.total} {row.total === 1 ? "trade" : "trades"} · </span>
-                  <span style={{ whiteSpace:"nowrap", color:pColor(avg) }}>Avg {fmtR(avg)}</span>
+                <span className="num" style={{ minWidth:0, fontSize:12, fontWeight:500, color:G.textPrimary }}>
+                  {row.name} <span style={{ fontSize:10, fontWeight:400, color:G.textMuted, marginLeft:4, whiteSpace:"nowrap" }}>{row.total} {row.total === 1 ? "trade" : "trades"}</span>
                 </span>
                 <span className="num" style={{ flexShrink:0, fontSize:11, fontWeight:500, color:decided ? G.textPrimary : G.textMuted }}>{decided ? `${row.wr}% WR` : "—"}</span>
               </span>
-              <span style={{ display:"block", height:4, borderRadius:2, background:G.surfaceAlt, overflow:"hidden" }}>
-                <span style={{ display:"block", height:"100%", width:`${decided ? row.wr : 0}%`, background:col, borderRadius:2 }}/>
+              {/* La barra reparte solo W y L (los BE no entran en el win rate) */}
+              <span className="num" style={{ display:"flex", gap:2, height:14, borderRadius:4, background:G.surfaceAlt, overflow:"hidden" }}>
+                {[[row.wins, G.accent, "ganados"], [row.losses, G.red, "perdidos"]].map(([count, color, label]) => count > 0 && (
+                  <span key={label} aria-label={`${count} ${label}`} style={{ flex:`${count} 1 0`, minWidth:18, background:color, color:G.bg, fontSize:10, fontWeight:700, lineHeight:"14px", textAlign:"center" }}>{count}</span>
+                ))}
               </span>
             </button>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+// ─── Detalle de un grupo (Setup · Confluencias · Validez) ────────────────────
+function GroupModal({ title, data, onClose, onViewTrades }) {
+  const be = data.total - data.wins - data.losses;
+  const money = `${data.pnl>=0?"+":""}$${data.pnl.toFixed(0)}`;
+  const rows = [
+    ["Total Trades", `${data.total}`, G.textPrimary],
+    ["Profit / Loss", money, pColor(data.pnl)],
+    ["Total R", fmtR(data.r), pColor(data.r)],
+    ["Average R", fmtR(data.r / data.total), pColor(data.r / data.total)],
+  ];
+  return (
+    <div onClick={onClose} style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", zIndex:9900, display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
+      <div onClick={e=>e.stopPropagation()} style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:24, width:"100%", maxWidth:300 }}>
+        <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:16 }}>
+          <span style={{ fontSize:14, fontWeight:500, fontFamily:G.fontDisplay, color:G.textPrimary, display:"flex", alignItems:"center", gap:8 }}>{title}</span>
+          <button onClick={onClose} style={{ background:"none", border:"none", color:G.textMuted, cursor:"pointer", fontSize:18, lineHeight:1 }}>×</button>
+        </div>
+        <div style={{ textAlign:"center", marginBottom:16, padding:"12px 0", background:G.surfaceAlt, borderRadius:9 }}>
+          <div style={{ fontSize:8, color:G.textMuted, fontFamily:G.fontDisplay, letterSpacing:"0.12em", textTransform:"uppercase", marginBottom:4 }}>Win Rate</div>
+          <div style={{ fontSize:36, fontWeight:500, fontFamily:G.fontUI, letterSpacing:"-0.04em", color:data.wr>=60?G.accent:data.wr>=40?G.yellow:G.red }}>{data.wr}%</div>
+          <div style={{ fontSize:10, color:G.textMuted, marginTop:2 }}>{data.wins}W · {data.losses}L · {be} BE</div>
+        </div>
+        {rows.map(([label, val, col]) => (
+          <div key={label} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"8px 0", borderBottom:`1px solid ${G.border}` }}>
+            <span style={{ fontSize:11, color:G.textSec, fontFamily:G.fontDisplay }}>{label}</span>
+            <span style={{ fontSize:13, fontWeight:500, color:col, fontFamily:G.fontMono }}>{val}</span>
+          </div>
+        ))}
+        <button type="button" onClick={onViewTrades} style={{ display:"block", margin:"14px auto 0", background:"none", border:"none", color:G.accent, cursor:"pointer", fontSize:12, fontWeight:500, fontFamily:G.fontUI, padding:"4px 8px" }}>Ver trades</button>
       </div>
     </div>
   );
@@ -1644,17 +1677,25 @@ function drawdownSeries(trades) {
   });
   return sorted.length ? [{ date:sorted[0].date, dd:0 }, ...points] : [];
 }
-// Episodio que contiene el punto `i`: desde el último pico hasta recuperarlo (o hasta el último trade del corte).
-function drawdownEpisode(points, i) {
-  let from = i, to = i;
-  while (from > 0 && points[from].dd < 0) from--;
-  while (to < points.length - 1 && points[to].dd < 0) to++;
-  const days = Math.round((parseLocalDate(points[to].date) - parseLocalDate(points[from].date)) / 864e5);
-  return { peakDate:points[from].date, days, recovered:points[to].dd === 0 };
+const daysBetween = (a, b) => Math.round((parseLocalDate(b) - parseLocalDate(a)) / 864e5);
+// Valle = tramo con dd < 0: va del último pico hasta recuperarlo; si no lo recupera, queda abierto.
+function drawdownValleys(points) {
+  const valleys = [];
+  for (let i = 1; i < points.length; i++) {
+    if (points[i].dd >= 0) continue;
+    const start = i - 1;
+    let trough = i;
+    for (; i < points.length && points[i].dd < 0; i++) if (points[i].dd < points[trough].dd) trough = i;
+    const open = i === points.length, end = open ? i - 1 : i;
+    valleys.push({ id:valleys.length + 1, start, end, trough, open, depth:points[trough].dd, days:daysBetween(points[start].date, points[end].date) });
+  }
+  return valleys;
 }
+const VALLEY_ROWS = 4;
 function UnderwaterDrawdown({ trades }) {
   const wrapRef = useRef(null), gradId = useId();
   const [W, setW] = useState(320);
+  const [hover, setHover] = useState(null), [selected, setSelected] = useState(null), [all, setAll] = useState(false);
   useEffect(() => {
     const el = wrapRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -1663,47 +1704,98 @@ function UnderwaterDrawdown({ trades }) {
     return () => ro.disconnect();
   }, []);
   const points = useMemo(() => drawdownSeries(trades), [trades]);
+  const valleys = useMemo(() => drawdownValleys(points), [points]);
+  const signature = points.map(p => `${p.date}:${p.dd}`).join("|");   // `trades` es un array nuevo en cada render: reiniciar solo si cambia la serie
+  useEffect(() => { setHover(null); setSelected(null); setAll(false); }, [signature]);
 
   const n = points.length, min = Math.min(0, ...points.map(p => p.dd));
   const day = d => parseLocalDate(d).toLocaleDateString("es-ES", { day:"numeric", month:"short" });
   const plural = d => `${d} ${d === 1 ? "día" : "días"}`;
-  let summary = n ? "Sin drawdown en este período" : "Sin datos";
-  if (min < 0) {
-    const worst = drawdownEpisode(points, points.findIndex(p => p.dd === min));
-    summary = `Máx DD: ${fmtR(min)} · Pico: ${day(worst.peakDate)} · ${worst.recovered ? `Recuperado en ${plural(worst.days)}` : `Sin recuperar: ${plural(worst.days)}`}`;
-    const last = points[n-1].dd < 0 && drawdownEpisode(points, n-1);
-    if (last && last.peakDate !== worst.peakDate) summary += ` · Actual: ${fmtR(points[n-1].dd)}, ${plural(last.days)}`;
-  }
 
-  const H = 150, padL = 44, padR = 8, padT = 8, padB = 22, ph = H - padT - padB;
+  const closed = valleys.filter(v => !v.open);
+  const avg = closed.length ? closed.reduce((s, v) => s + v.days, 0) / closed.length : null;
+  const span = n ? daysBetween(points[0].date, points[n-1].date) : 0;   // del primer al último trade del corte
+  const under = span ? Math.round(valleys.reduce((s, v) => s + v.days, 0) / span * 100) : null;
+  const deepest = valleys.find(v => v.depth === min);
+  const longest = closed.reduce((m, v) => !m || v.days > m.days ? v : m, null);
+  const ranked = [...valleys].sort((a, b) => a.depth - b.depth || a.id - b.id);
+  const rows = all ? ranked : ranked.slice(0, VALLEY_ROWS);
+
+  const H = 150, padL = 44, padR = 8, padT = 8, padB = 22, ph = H - padT - padB, pw = W - padL - padR;
   const low = min < 0 ? min : -1;
-  const xs = points.map((_, i) => padL + i / Math.max(1, n - 1) * (W - padL - padR));
+  const xs = points.map((_, i) => padL + i / Math.max(1, n - 1) * pw);
   const ys = points.map(p => padT + p.dd / low * ph);
   const tone = i => points[i].dd === 0 || points[i].dd > points[i-1].dd ? G.accent : G.red;   // verde: recupera o en pico
   const line = n > 1 ? smoothPath(xs, ys) : "";
   const every = Math.max(1, Math.ceil((n - 1) / 8));
+  const pick = e => {
+    const box = e.currentTarget.getBoundingClientRect();
+    setHover(Math.max(0, Math.min(n - 1, Math.round(((e.clientX - box.left) / box.width * W - padL) / pw * (n - 1)))));
+  };
+  const sel = valleys.find(v => v.id === selected);
+  const at = hover !== null && hover < n ? hover : null;
+  const atValley = at === null ? null : valleys.find(v => at > v.start && (v.open ? at <= v.end : at < v.end));
+  const mark = at ?? sel?.trough ?? null;
 
   return (
     <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18, marginBottom:12 }}>
       <SectionHeader title="Underwater Drawdown (R)"/>
-      <div className="num" style={{ fontSize:11, color:G.textSec, marginBottom:10, lineHeight:1.5 }}>{summary}</div>
-      <div ref={wrapRef}>
-        {n > 1 && <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={summary} style={{ display:"block" }}>
+      {n > 0 && <div className="num" style={{ fontSize:11, color:G.textSec, marginBottom:10, lineHeight:1.5 }}>
+        Prom. recuperación: {avg === null ? "—" : `${+avg.toFixed(1)} ${avg === 1 ? "día" : "días"}`}{under !== null && ` (${under}% del período)`}
+        {valleys.some(v => v.open) && <div style={{ fontSize:10, color:G.textMuted }}>El promedio excluye el valle abierto.</div>}
+      </div>}
+      {!n && <div style={{ color:G.textMuted, fontSize:11, textAlign:"center", padding:"18px 0" }}>Sin datos</div>}
+      <div ref={wrapRef} style={{ position:"relative" }}>
+        {n > 1 && <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Curva de drawdown en R"
+          onPointerMove={pick} onPointerDown={pick} onPointerLeave={e => { if (e.pointerType === "mouse") setHover(null); }}
+          style={{ display:"block", touchAction:"pan-y", cursor:"crosshair" }}>
           <defs>
             <linearGradient id={gradId} gradientUnits="userSpaceOnUse" x1={xs[0]} x2={xs[n-1]} y1="0" y2="0">
               {points.slice(1).flatMap((_, k) => [k, k+1].map(j => <stop key={`${k}-${j}`} offset={(xs[j]-xs[0])/(xs[n-1]-xs[0])} stopColor={tone(k+1)}/>))}
             </linearGradient>
           </defs>
+          {sel && <rect x={xs[sel.start]} y={padT} width={xs[sel.end]-xs[sel.start]} height={ph} fill={G.textPrimary} opacity="0.07"/>}
           {[0, low/2, low].map(v => <g key={v}>
             <line x1={padL} x2={W-padR} y1={padT + v/low*ph} y2={padT + v/low*ph} stroke={G.borderHov} strokeWidth="0.7"/>
             <text x={padL-8} y={padT + v/low*ph + 3} textAnchor="end" fontSize="9" fill={G.textMuted}>{v === 0 ? "0R" : `${v.toFixed(2)}R`}</text>
           </g>)}
           <path d={`${line} L${xs[n-1]},${padT} L${xs[0]},${padT} Z`} fill={`url(#${gradId})`} opacity="0.14"/>
           <path d={line} fill="none" stroke={`url(#${gradId})`} strokeWidth="1.8"/>
-          {n <= 31 && points.map((p, i) => <circle key={i} cx={xs[i]} cy={ys[i]} r="3" fill={i ? tone(i) : G.accent}/>)}
+          {mark !== null && <g>
+            <line x1={xs[mark]} x2={xs[mark]} y1={padT} y2={padT+ph} stroke={G.textMuted} strokeWidth="0.8"/>
+            <circle cx={xs[mark]} cy={ys[mark]} r="4" fill={G.surface} stroke={G.accent} strokeWidth="2"/>
+          </g>}
           {points.map((_, i) => i > 0 && (i - 1) % every === 0 && <text key={i} x={xs[i]} y={H-6} textAnchor="middle" fontSize="9" fill={G.textMuted}>{i}</text>)}
         </svg>}
+        {at !== null && (
+          <div className="num" style={{ position:"absolute", top:4, ...(xs[at] > W/2 ? { right:W - xs[at] + 10 } : { left:xs[at] + 10 }), maxWidth:W/2 + 20, pointerEvents:"none", background:G.surfaceAlt, border:`1px solid ${G.borderHov}`, borderRadius:12, padding:"8px 10px", fontSize:10, lineHeight:1.6, color:G.textSec }}>
+            <div style={{ color:G.textPrimary, fontWeight:500, fontSize:11 }}>{atValley ? `Valle #${atValley.id} · ` : ""}{at ? `Índice ${at}` : "Inicio"} ({day(points[at].date)})</div>
+            <div>Caída: {fmtR(points[at].dd)}{min < 0 && points[at].dd === min && " (Máx DD)"}</div>
+            {atValley ? (atValley.open
+              ? <div>Recuperación: Abierto</div>
+              : <div>Recuperación: {plural(atValley.days)}{atValley.days === longest.days && " (Máx)"}</div>)
+              : <div>Sin drawdown</div>}
+          </div>
+        )}
       </div>
+      {deepest && <div className="num" style={{ fontSize:10, color:G.textMuted, lineHeight:1.6, margin:"8px 0 12px" }}>
+        Extremos: Máx DD {fmtR(min)} ({day(points[deepest.trough].date)}){longest && ` · Mayor recuperación: ${plural(longest.days)} (${longest.id === deepest.id ? "mismo valle" : `Valle #${longest.id}`})`}
+      </div>}
+      {n > 0 && !valleys.length && <div style={{ color:G.textMuted, fontSize:11, textAlign:"center", padding:"14px 0 2px" }}>Sin drawdowns en este período</div>}
+      {valleys.length > 0 && <div style={{ borderTop:`1px solid ${G.border}`, paddingTop:12 }}>
+        <div style={{ fontSize:12, fontWeight:500, color:G.textPrimary, marginBottom:6 }}>Historial de Valles (Drawdowns)</div>
+        {rows.map(v => (
+          <button key={v.id} type="button" aria-pressed={selected === v.id} onClick={() => { setHover(null); setSelected(selected === v.id ? null : v.id); }} className="num"
+            style={{ display:"grid", gridTemplateColumns:"minmax(0,1fr) auto 60px", gap:10, width:"100%", alignItems:"center", background:selected === v.id ? G.surfaceHov : "transparent", border:"none", borderRadius:8, padding:"7px 6px", cursor:"pointer", textAlign:"left", fontSize:11, fontFamily:G.fontUI, color:G.textSec }}>
+            <span>Valle #{v.id} · {day(points[v.start].date)} – {v.open ? "abierto" : day(points[v.end].date)}</span>
+            <span style={{ color:G.red, fontWeight:500 }}>{fmtR(v.depth)}</span>
+            <span style={{ textAlign:"right", color:v.open ? G.yellow : G.textSec }}>{v.open ? "Abierto" : plural(v.days)}</span>
+          </button>
+        ))}
+        {valleys.length > VALLEY_ROWS && <button type="button" aria-expanded={all} onClick={() => setAll(a => !a)} style={{ display:"block", margin:"6px auto 0", background:"none", border:"none", color:G.textSec, cursor:"pointer", fontSize:11, fontFamily:G.fontUI }}>
+          {all ? "Ver menos" : `Ver más (${valleys.length - VALLEY_ROWS})`}
+        </button>}
+      </div>}
     </div>
   );
 }
@@ -4496,6 +4588,7 @@ const BRIDGE_VERSION = 1;
 const XPLANNATION_ORIGIN =
   import.meta.env.VITE_XPLANNATION_ORIGIN || "https://REPLACE-WITH-XPLANNATION-ORIGIN";
 
+const VALID_STARS = [1,2,3,4,5].filter(n => n >= VALID_MIN_STARS);
 // Sub-vistas de Stats; la primera es la predeterminada.
 const STATS_VIEWS = [{ id:"sistema", label:"Sistema" }, { id:"ejecutor", label:"Ejecutor" }, { id:"mental", label:"Estado Mental" }];
 
@@ -4633,6 +4726,8 @@ export default function App() {
   const [docTradeId, setDocTradeId] = useState(null);  // trade real abierto en su documento
   const [ovUnit, setOvUnit] = useState("R");            // toggle R/USD del Overview (gráfico + tarjetas)
   const [tradesPreset, setTradesPreset] = useState(null); // filtro que llega desde el Overview (p. ej. una sesión)
+  const [tradesFilters, setTradesFilters] = useState({});   // chips de la tabla de Trades
+  const jumpToTable = useRef(false);
   const [docTab, setDocTab] = useState("data");        // pestaña del documento abierto (Detalles / Thread): se conserva al cambiar de sección
   const docInnerScroll = useRef(0);                  // scroll dentro del documento, para devolverte donde lo dejaste
   const [docIds, setDocIds] = useState([]);            // orden de la lista desde la que se abrió (paso entre trades)
@@ -4867,7 +4962,7 @@ export default function App() {
   useEffect(() => { if (tab !== "trades") setDayOpen(null); }, [tab]);   // el documento abierto se conserva al cambiar de sección
   const prevTab = useRef(tab);
   useEffect(() => {
-    if (prevTab.current === "trades" && tab !== "trades") setTradesPreset(null);                                       // el filtro vive mientras se está en Trades
+    if (prevTab.current === "trades" && tab !== "trades") { setTradesPreset(null); setTradesFilters({}); }              // el filtro vive mientras se está en Trades
     if (prevTab.current !== "trades" && tab === "trades" && docTradeId) settleScroll(docInnerScroll.current);           // de vuelta: mismo documento, misma pestaña y mismo scroll
     prevTab.current = tab;
   }, [tab]);
@@ -4877,6 +4972,19 @@ export default function App() {
     window.addEventListener("scroll", h, { passive:true });
     return () => window.removeEventListener("scroll", h);
   }, [tab, docTradeId]);
+  // «Ver trades» de Stats: abre la tabla con los mismos filtros que forman el grupo.
+  // replace: reemplaza la entrada del modal, así Atrás vuelve a Stats; el gestor de capas cierra el modal.
+  const openGroupInTrades = filters => {
+    setTradesFilters(filters);
+    setTradesPreset(allTrades.some(t => t.ejecucion === "no_entry") ? { label:"Sin No entry", match:t => t.ejecucion !== "no_entry" } : null);   // Stats no los cuenta
+    jumpToTable.current = true;
+    navigate(PATHS.trades, { replace:true });
+  };
+  const tableRef = useCallback(el => {
+    if (!el || !jumpToTable.current) return;
+    jumpToTable.current = false;
+    setTimeout(() => el.scrollIntoView({ block:"start" }), 80);   // después de restaurar el scroll de la sección
+  }, []);
   // «Ver todos →» del Overview: abre Trades con el filtro de sesión (periodo y cuenta activos se conservan: son globales).
   const openSessionInTrades = id => {
     setTradesPreset(id ? { id, label:`${T("Sesión")}: ${id}`, match:t => normalizeSession(t.sesion) === id } : null);
@@ -5192,8 +5300,8 @@ export default function App() {
                 ? <CalendarGallery months={calMonths} renderMonth={({y,m}) => <TradingCalendar trades={filteredTrades} viewYear={y} viewMonth={m} hideNav onDayClick={setDayOpen}/>}/>
                 : calMonths.map(({y,m}) => <TradingCalendar key={`${y}-${m}`} trades={filteredTrades} viewYear={y} viewMonth={m} hideNav onDayClick={setDayOpen}/>)}
             </div>
-            <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18 }}>
-              <TradesToolbar trades={periodAll} G={G} Icon={Icon} preset={tradesPreset} onClearPreset={() => setTradesPreset(null)}>{shown => (<>
+            <div ref={tableRef} style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18, scrollMarginTop:120 }}>
+              <TradesToolbar trades={periodAll} G={G} Icon={Icon} filters={tradesFilters} onFiltersChange={setTradesFilters} preset={tradesPreset} onClearPreset={() => setTradesPreset(null)}>{shown => (<>
                 <TradeTable stacked onOpen={t => openTrade(t, periodAll.map(x => x.id))} trades={shown} onDelete={deleteTrade} onEdit={t=>{setEditTrade(t);setAddOpen(false);window.scrollTo({top:0,behavior:'smooth'});}} showDelete={true}/>
                 {!shown.length && (
                   <div style={{ textAlign:"center", padding:"28px 0", color:G.textMuted, fontSize:12 }}>
@@ -5271,13 +5379,6 @@ export default function App() {
 
             {statsView === "sistema" && <>
             {/* ── SECCIÓN 1: Desempeño del Sistema ── */}
-            <div style={{ marginBottom:8 }}>
-              <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:16 }}>
-                <div style={{ width:3, height:18, background:G.accent, borderRadius:2 }}/>
-                <span style={{ fontSize:13, fontWeight:500, fontFamily:G.fontDisplay, letterSpacing:"-0.01em" }}>Desempeño del Sistema</span>
-                <div style={{ flex:1, height:1, background:G.border, marginLeft:4 }}/>
-              </div>
-            </div>
             {/* Sistema KPI cards 2×3 */}
             {(()=>{
               const sT   = analTrades.filter(t=>t.validez>=VALID_MIN_STARS);
@@ -5551,13 +5652,6 @@ export default function App() {
 
             {statsView === "ejecutor" && <>
             {/* ── SECCIÓN 2: Desempeño del Ejecutor ── */}
-            <div style={{ marginBottom:8 }}>
-              <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:16 }}>
-                <div style={{ width:3, height:18, background:G.blue, borderRadius:2 }}/>
-                <span style={{ fontSize:13, fontWeight:500, fontFamily:G.fontDisplay, letterSpacing:"-0.01em" }}>Desempeño del Ejecutor</span>
-                <div style={{ flex:1, height:1, background:G.border, marginLeft:4 }}/>
-              </div>
-            </div>
             {/* Ejecutor KPI cards 2×3 */}
             {(()=>{
               const eT   = analTrades.filter(t=>t.ejecutado);
@@ -5868,13 +5962,6 @@ export default function App() {
 
             {statsView === "mental" && <>
             {/* ── SECCIÓN 4: Performance Psicológico ── */}
-            <div style={{ marginBottom:8 }}>
-              <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:16 }}>
-                <div style={{ width:3, height:18, background:G.yellow, borderRadius:2 }}/>
-                <span style={{ fontSize:13, fontWeight:500, fontFamily:G.fontDisplay, letterSpacing:"-0.01em" }}>Performance Psicológico</span>
-                <div style={{ flex:1, height:1, background:G.border, marginLeft:4 }}/>
-              </div>
-            </div>
             <div style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:18, marginBottom:32 }}>
               <SectionHeader title={T("Mental State vs Performance")}/>
               {!mentalStateAnalysis.length&&<div style={{color:G.textMuted,fontSize:11,textAlign:"center",padding:"18px 0"}}>{T("Sin datos de estado mental en este período")}</div>}
@@ -6038,88 +6125,13 @@ export default function App() {
         </div>
       )}
 
-      {/* ── SETUP DETAIL MODAL ── */}
-      {setupModal && (
-        <div onClick={()=>setSetupModal(null)} style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", zIndex:9900, display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
-          <div onClick={e=>e.stopPropagation()} style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:24, width:"100%", maxWidth:300 }}>
-            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:16 }}>
-              <span style={{ fontSize:14, fontWeight:500, fontFamily:G.fontDisplay, color:G.textPrimary }}>{setupModal.setup}</span>
-              <button onClick={()=>setSetupModal(null)} style={{ background:"none", border:"none", color:G.textMuted, cursor:"pointer", fontSize:18, lineHeight:1 }}>×</button>
-            </div>
-            {/* Win Rate big */}
-            <div style={{ textAlign:"center", marginBottom:16, padding:"12px 0", background:G.surfaceAlt, borderRadius:9 }}>
-              <div style={{ fontSize:8, color:G.textMuted, fontFamily:G.fontDisplay, letterSpacing:"0.12em", textTransform:"uppercase", marginBottom:4 }}>Win Rate</div>
-              <div style={{ fontSize:36, fontWeight:500, fontFamily:G.fontUI, letterSpacing:"-0.04em", color:setupModal.wr>=60?G.accent:setupModal.wr>=40?G.yellow:G.red }}>
-                {setupModal.wr}%
-              </div>
-              <div style={{ fontSize:10, color:G.textMuted, marginTop:2 }}>{setupModal.wins}W · {setupModal.losses}L</div>
-            </div>
-            {/* Stats */}
-            <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
-              {[
-                { label:"Total Trades", val:`${setupModal.total}`, col:G.textPrimary },
-                { label:"Profit / Loss", val:`${setupModal.pnl>=0?"+":""}$${setupModal.pnl.toFixed(0)}`, col:pColor(setupModal.pnl) },
-                { label:"Total R", val:`${setupModal.r>=0?"+":""}${setupModal.r.toFixed(2)}R`, col:pColor(setupModal.r) },
-              ].map(s=>(
-                <div key={s.label} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"8px 0", borderBottom:`1px solid ${G.border}` }}>
-                  <span style={{ fontSize:11, color:G.textSec, fontFamily:G.fontDisplay }}>{s.label}</span>
-                  <span style={{ fontSize:13, fontWeight:500, color:s.col, fontFamily:G.fontMono }}>{s.val}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── CONFLUENCIA DETAIL MODAL ── */}
-      {confModal && (
-        <div onClick={()=>setConfModal(null)} style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", zIndex:9900, display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
-          <div onClick={e=>e.stopPropagation()} style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:24, width:"100%", maxWidth:300 }}>
-            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:16 }}>
-              <span style={{ fontSize:14, fontWeight:500, fontFamily:G.fontDisplay, color:G.textPrimary }}>{confModal.label}</span>
-              <button onClick={()=>setConfModal(null)} style={{ background:"none", border:"none", color:G.textMuted, cursor:"pointer", fontSize:18, lineHeight:1 }}>×</button>
-            </div>
-            <div style={{ textAlign:"center", marginBottom:16, padding:"12px 0", background:G.surfaceAlt, borderRadius:9 }}>
-              <div style={{ fontSize:8, color:G.textMuted, fontFamily:G.fontDisplay, letterSpacing:"0.12em", textTransform:"uppercase", marginBottom:4 }}>Win Rate</div>
-              <div style={{ fontSize:36, fontWeight:500, fontFamily:G.fontUI, letterSpacing:"-0.04em", color:confModal.wr>=60?G.accent:confModal.wr>=40?G.yellow:G.red }}>{confModal.wr}%</div>
-              <div style={{ fontSize:10, color:G.textMuted, marginTop:2 }}>{confModal.wins}W · {confModal.losses}L</div>
-            </div>
-            <div style={{ display:"flex", flexDirection:"column", gap:0 }}>
-              {[{label:"Total Trades",val:`${confModal.total}`,col:G.textPrimary},{label:"Profit / Loss",val:`${confModal.pnl>=0?"+":""}$${confModal.pnl.toFixed(0)}`,col:pColor(confModal.pnl)},{label:"Total R",val:`${confModal.r>=0?"+":""}${confModal.r.toFixed(2)}R`,col:pColor(confModal.r)}].map(s=>(
-                <div key={s.label} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"8px 0", borderBottom:`1px solid ${G.border}` }}>
-                  <span style={{ fontSize:11, color:G.textSec, fontFamily:G.fontDisplay }}>{s.label}</span>
-                  <span style={{ fontSize:13, fontWeight:500, color:s.col, fontFamily:G.fontMono }}>{s.val}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── VALIDEZ DETAIL MODAL ── */}
-      {validezModal && (
-        <div onClick={()=>setValidezModal(null)} style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", zIndex:9900, display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
-          <div onClick={e=>e.stopPropagation()} style={{ background:G.surface, border:`1px solid ${G.border}`, borderRadius:20, padding:24, width:"100%", maxWidth:300 }}>
-            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:16 }}>
-              <span style={{ fontSize:14, fontWeight:500, fontFamily:G.fontDisplay, color:G.textPrimary, display:"flex", alignItems:"center", gap:8 }}>Validez {validezModal.n>0?<ValidityStars G={G} value={validezModal.n} size={13}/>:"—"}</span>
-              <button onClick={()=>setValidezModal(null)} style={{ background:"none", border:"none", color:G.textMuted, cursor:"pointer", fontSize:18, lineHeight:1 }}>×</button>
-            </div>
-            <div style={{ textAlign:"center", marginBottom:16, padding:"12px 0", background:G.surfaceAlt, borderRadius:9 }}>
-              <div style={{ fontSize:8, color:G.textMuted, fontFamily:G.fontDisplay, letterSpacing:"0.12em", textTransform:"uppercase", marginBottom:4 }}>Win Rate</div>
-              <div style={{ fontSize:36, fontWeight:500, fontFamily:G.fontUI, letterSpacing:"-0.04em", color:validezModal.wr>=60?G.accent:validezModal.wr>=40?G.yellow:G.red }}>{validezModal.wr}%</div>
-              <div style={{ fontSize:10, color:G.textMuted, marginTop:2 }}>{validezModal.wins}W · {validezModal.losses}L</div>
-            </div>
-            <div style={{ display:"flex", flexDirection:"column", gap:0 }}>
-              {[{label:"Total Trades",val:`${validezModal.total}`,col:G.textPrimary},{label:"Profit / Loss",val:`${validezModal.pnl>=0?"+":""}$${validezModal.pnl.toFixed(0)}`,col:pColor(validezModal.pnl)},{label:"Total R",val:`${validezModal.r>=0?"+":""}${validezModal.r.toFixed(2)}R`,col:pColor(validezModal.r)}].map(s=>(
-                <div key={s.label} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"8px 0", borderBottom:`1px solid ${G.border}` }}>
-                  <span style={{ fontSize:11, color:G.textSec, fontFamily:G.fontDisplay }}>{s.label}</span>
-                  <span style={{ fontSize:13, fontWeight:500, color:s.col, fontFamily:G.fontMono }}>{s.val}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* ── DETALLE DE GRUPO ── */}
+      {setupModal && <GroupModal title={setupModal.setup} data={setupModal} onClose={()=>setSetupModal(null)}
+        onViewTrades={()=>openGroupInTrades({ setup:setupModal.setup, stars:VALID_STARS })}/>}
+      {confModal && <GroupModal title={confModal.label} data={confModal} onClose={()=>setConfModal(null)}
+        onViewTrades={()=>openGroupInTrades({ confluencia:confModal.label, stars:VALID_STARS })}/>}
+      {validezModal && <GroupModal title={<>Validez {validezModal.n>0 ? <ValidityStars G={G} value={validezModal.n} size={13}/> : "—"}</>} data={validezModal} onClose={()=>setValidezModal(null)}
+        onViewTrades={()=>openGroupInTrades({ stars:[validezModal.n] })}/>}
 
       {/* ── EXECUTOR PROFILE INFO MODAL ── */}
       {profileInfo && (
