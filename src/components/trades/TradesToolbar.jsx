@@ -6,7 +6,7 @@ const FILTERS = [["pair","Activo"],["sesion","Sesión"],["setup","Setup"],["esta
 const H = 36;   // altura uniforme de input y chips
 
 // Chip selector. El menú va en un portal con posición fija para que el scroll horizontal de la fila no lo recorte.
-function FilterChip({ label, value, options, onChange, G, Icon }) {
+function FilterChip({ label, value, options, onChange, pads, G, Icon }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState(null);
   const btn = useRef(null), menu = useRef(null);
@@ -45,8 +45,9 @@ function FilterChip({ label, value, options, onChange, G, Icon }) {
           <div ref={menu} role="listbox" className="menu-pop" onClick={e => e.stopPropagation()}
             style={{ position:"fixed", top:pos?.top ?? -999, left:pos?.left ?? 0, minWidth:180, maxWidth:"calc(100vw - 16px)", maxHeight:280, overflowY:"auto", background:G.surfaceAlt, border:`1px solid ${G.borderHov}`, borderRadius:16, padding:5, boxShadow:"0 18px 50px rgba(0,0,0,0.6)", visibility:pos ? "visible" : "hidden" }}>
             {active && <MenuItem G={G} onClick={() => { onChange(""); close(); }} muted>Quitar filtro</MenuItem>}
-            {!options.length && <div style={{ padding:"9px 10px", fontSize:12, color:G.textMuted }}>Sin opciones</div>}
-            {options.map(o => (
+            {pads && <div style={{ display:"flex", flexWrap:"wrap", gap:6, padding:5, maxWidth:220 }}>{pads}</div>}
+            {!pads && !options.length && <div style={{ padding:"9px 10px", fontSize:12, color:G.textMuted }}>Sin opciones</div>}
+            {!pads && options.map(o => (
               <MenuItem key={o} G={G} sel={o === value} onClick={() => { onChange(o); close(); }}>
                 <span style={{ flex:1 }}>{o}</span>{o === value && <Icon name="check" size={13}/>}
               </MenuItem>
@@ -68,16 +69,22 @@ function MenuItem({ G, sel, muted, onClick, children }) {
   );
 }
 
+const STARS = [[1,"1★"],[2,"2★"],[3,"3★"],[4,"4★"],[5,"5★"],[0,"Sin validez"]];
+const hasConf = (t, c) => { const list = t.confluencias || []; return c === "Ambos" ? list.includes("Candle Bias") && list.includes("Daily Cycle") : list.includes(c); };
+
 // Búsqueda + chips de filtro en una sola línea con scroll horizontal. Solo afecta a la tabla.
-export default function TradesToolbar({ trades, G, Icon, preset, onClearPreset, children }) {
+export default function TradesToolbar({ trades, G, Icon, filters:sel, onFiltersChange:setSel, preset, onClearPreset, children }) {
   const [q, setQ] = useState("");
-  const [sel, setSel] = useState({});
+  const stars = sel.stars || [];
   const norm = v => String(v || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const needle = norm(q.trim());
-  const anyActive = !!preset || FILTERS.some(([k]) => sel[k]);
+  const anyActive = !!preset || !!sel.confluencia || stars.length > 0 || FILTERS.some(([k]) => sel[k]);
+  const toggleStar = n => setSel(s => ({ ...s, stars:stars.includes(n) ? stars.filter(x => x !== n) : [...stars, n].sort() }));
   const shown = trades.filter(t =>
     (!preset || preset.match(t)) &&
-    FILTERS.every(([k]) => !sel[k] || t[k] === sel[k]) &&
+    FILTERS.every(([k]) => !sel[k] || (t[k] || (k === "setup" ? "Otro" : "")) === sel[k]) &&
+    (!sel.confluencia || hasConf(t, sel.confluencia)) &&
+    (!stars.length || stars.includes(Number(t.validez) || 0)) &&
     (!needle || FILTERS.some(([k]) => norm(t[k]).includes(needle))));
 
   return (
@@ -96,6 +103,16 @@ export default function TradesToolbar({ trades, G, Icon, preset, onClearPreset, 
             options={[...new Set([...trades.map(t => t[k]), sel[k]].filter(Boolean))].sort()}
             onChange={v => setSel(s => ({ ...s, [k]:v }))}/>
         ))}
+        <FilterChip label="Confluencias" value={sel.confluencia || ""} G={G} Icon={Icon}
+          options={[...new Set([...trades.flatMap(t => t.confluencias || []), ...(trades.some(t => hasConf(t, "Ambos")) ? ["Ambos"] : []), sel.confluencia].filter(Boolean))]}
+          onChange={v => setSel(s => ({ ...s, confluencia:v }))}/>
+        <FilterChip label="Validez" value={STARS.filter(([n]) => stars.includes(n)).map(([, l]) => l).join(" ")} G={G} Icon={Icon} options={[]}
+          onChange={() => setSel(s => ({ ...s, stars:[] }))}
+          pads={STARS.map(([n, label]) => {
+            const on = stars.includes(n);
+            return <button key={n} type="button" aria-pressed={on} onClick={() => toggleStar(n)}
+              style={{ flex:n ? "1 0 56px" : "1 0 100%", padding:"8px 6px", borderRadius:10, border:`1px solid ${on ? G.accent : G.border}`, background:on ? G.accentDim : "transparent", color:on ? G.accent : G.textSec, cursor:"pointer", fontSize:12, fontFamily:G.fontUI }}>{label}</button>;
+          })}/>
         {anyActive && (
           <button type="button" onClick={() => { setSel({}); onClearPreset?.(); }}
             style={{ flex:"0 0 auto", height:H, padding:"0 8px", background:"none", border:"none", color:G.textSec, cursor:"pointer", fontSize:11, fontFamily:G.fontUI, whiteSpace:"nowrap" }}>Limpiar</button>
